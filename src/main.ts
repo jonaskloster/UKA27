@@ -1,0 +1,1127 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { building } from './data/building';
+import { buildBuilding, type FloorObject } from './scene/extrude';
+import { buildStorsalen, SAL } from './scene/storsalen';
+import { RUNDHALL } from './scene/rundhallen';
+import { GANG, gangFloorLocal, gangToLocal, gangToWorld, localToGang } from './scene/gangen';
+import { VENUES, KIND_COLOR, KIND_LABEL, KIND_SINGLE, type VenueDef } from './data/venues';
+import { roomElevation, type Point2, type VisibilitySpot } from './data/types';
+import { buildExterior, buildSlabs } from './scene/exterior';
+import { buildDodensDal, SITE } from './scene/dodensDal';
+import { Aftermovie } from './scene/aftermovie';
+import { createCinematic } from './scene/cinematic';
+import { buildSigns } from './scene/signs';
+import { buildSkybeams } from './scene/skybeams';
+import { terrainHeight } from './scene/terrain';
+import { configureRenderer, makeEnvironments, outdoorLights } from './scene/look';
+import { createUI, type Mode } from './ui/panel';
+import './style.css';
+
+// --- Grunnoppsett ---------------------------------------------------------
+const app = document.getElementById('app')!;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+configureRenderer(renderer);
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 800);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+const envs = makeEnvironments(renderer);
+
+// --- Innhold --------------------------------------------------------------
+const floor2 = building.floors.find((f) => f.id === '2');
+const salRoom = floor2?.rooms.find((r) => r.id === 'storsalen');
+const salCenter = new THREE.Vector3(0, floor2?.elevation ?? 0, 0);
+if (salRoom) {
+  const n = salRoom.outline.length;
+  salCenter.x = salRoom.outline.reduce((a, p) => a + p[0], 0) / n;
+  salCenter.z = salRoom.outline.reduce((a, p) => a + p[1], 0) / n;
+}
+const sal = buildStorsalen();
+sal.group.position.copy(salCenter);
+scene.add(sal.group);
+sal.group.updateMatrixWorld(true);
+
+const exterior = buildExterior(building);
+scene.add(exterior.group);
+const slabs = buildSlabs(building, [salCenter.x, salCenter.z]);
+slabs.visible = false;
+scene.add(slabs);
+// Dødens dal: eget sted (vises i stedet for Samfundet når det velges i lokalvelgeren)
+const dal = buildDodensDal();
+dal.group.visible = false;
+scene.add(dal.group);
+const plans = buildBuilding(building);
+scene.add(plans.root);
+// «Din logo her»-flatene vises ikke lenger (synlighetsflatene står i kortene og i etasjeplanene)
+const signs = buildSigns(building);
+
+// bakken er stor; beregn byggets egne grenser uten den
+const bldBox = new THREE.Box3().setFromObject(exterior.building);
+const bldCenter = bldBox.isEmpty() ? new THREE.Vector3() : bldBox.getCenter(new THREE.Vector3());
+const bldSize = bldBox.isEmpty() ? 60 : bldBox.getSize(new THREE.Vector3()).length();
+const outLights = outdoorLights(bldCenter, bldSize);
+scene.add(outLights);
+
+// --- Snitt: åpne bygget ovenfra -------------------------------------------
+// Ett klippeplan: alt over y fjernes. Brukes av snittet gjennom hele bygget, og til å bygge opp et
+// valgt lokale nedenfra i røntgenvisningen. Samme plan hele tiden, så shaderne aldri kompileres på nytt.
+renderer.localClippingEnabled = true;
+const CLIP = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4)];
+function setClipY(y: number) {
+  CLIP[0].constant = y;
+}
+const CUT_TOP = bldBox.isEmpty() ? 25 : bldBox.max.y + 0.5;
+const CUT_BOTTOM = Math.min(...building.floors.map((f) => Math.min(f.elevation, f.nbElevation ?? Infinity))) + 0.4;
+let cutHeight: number | null = null; // null = lukket
+function clip(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const cd = (o as THREE.Mesh).customDepthMaterial;
+    if (cd) cd.clippingPlanes = CLIP;
+    const mm = (o as THREE.Mesh).material;
+    if (!mm) return;
+    for (const m of Array.isArray(mm) ? mm : [mm]) {
+      m.clippingPlanes = CLIP;
+      m.clipShadows = true;
+    }
+  });
+}
+clip(exterior.building);
+clip(slabs);
+clip(sal.group);
+clip(dal.group);
+clip(signs.group);
+// to skybeams på det flate taket på gamlebygget (lyser opp himmelen om kvelden). Legges til etter at
+// byggets grenser er målt, så de lange strålene ikke teller med.
+const sky = buildSkybeams(
+  [
+    [-0.5, 22],
+    [4.5, 22],
+  ],
+  building.massing?.find((m) => m.id === 'gammelt-bygg')?.ridge ?? 13.2,
+);
+exterior.group.add(sky.group);
+clip(sky.group);
+const salHemi = sal.group.getObjectsByProperty('type', 'HemisphereLight')[0];
+
+// --- Interiører per lokale --------------------------------------------------
+// Interiørene tegnes bare når de vises (Storsal-modus, snitt eller et valgt lokale), og lysene inne
+// bare i Storsal-modus. Ute er lysoppsettet dermed det samme om bygget er lukket eller åpent.
+const SAL_PARTS = ['salen', 'rundhallen-hall', 'bodegaen', 'trappene', 'gangen'];
+const interiors = new Map<string, THREE.Object3D>();
+for (const name of SAL_PARTS) {
+  const o = sal.group.getObjectByName(name);
+  if (o) interiors.set(name, o);
+}
+for (const name of ['nybygg-plan1', 'origo', 'edgar', 'bakrom', 'klubben', 'knaus', 'selskapssiden', 'knausgangen', 'bakrom2', 'lokale-skala', 'lokale-servering-d', 'lokale-sitatet', 'lokale-vuelie', 'lokale-lyche', 'lokale-strossa']) {
+  const o = exterior.group.getObjectByName(name);
+  if (o) interiors.set(name, o);
+}
+interiors.set('dodensdal-inne', dal.interior);
+const interiorLights = new Set<THREE.Light>();
+for (const root of [sal.group, ...interiors.values()])
+  root.traverse((o) => {
+    if ((o as THREE.Light).isLight && o !== salHemi) interiorLights.add(o as THREE.Light);
+  });
+
+// --- Lokaler i røntgen --------------------------------------------------------
+// Et valgt lokale vises i røntgen: bygget tegnes som vanlig og blekes med et halvgjennomsiktig lag over
+// hele bildet; så tømmes dybden og lokalet tegnes oppå med eget interiør, et farget gulv, lysende kanter
+// og byggets omriss som tynne linjer. Lokalet bygges opp nedenfra med et lysende skanneplan (klippeplanet)
+// og synker ned igjen når det lukkes. Alt som hører til røntgenbildet ligger i lag 1, så det ikke
+// tegnes i det vanlige bildet. Ingen materialer endres, så ingen shadere må kompileres på nytt.
+const XRAY = 1;
+interface Venue {
+  def: VenueDef;
+  polys: Point2[][];
+  floor: number;
+  height: number;
+  center: THREE.Vector3;
+  diag: number;
+  hl: THREE.Group;
+  hlFill: THREE.MeshBasicMaterial;
+  fx: THREE.Group;
+  scan: THREE.Group;
+  scanMat: THREE.MeshBasicMaterial;
+  spots: VisibilitySpot[];
+}
+const venues = new Map<string, Venue>();
+const hlRoot = new THREE.Group();
+hlRoot.name = 'lokal-utheving';
+scene.add(hlRoot);
+const xrayRoot = new THREE.Group();
+xrayRoot.name = 'røntgen';
+scene.add(xrayRoot);
+const toLayer = (o: THREE.Object3D, layer: number) =>
+  o.traverse((x) => {
+    if (!(x as THREE.Light).isLight) x.layers.set(layer);
+  });
+for (const def of VENUES) {
+  const f = def.footprint;
+  let polys: Point2[][] = [];
+  let floor = def.floor ?? 0;
+  const roomIds: string[] = [];
+  if ('circle' in f) {
+    const [cx, cz, r] = f.circle;
+    polys = [Array.from({ length: 72 }, (_, i) => [cx + r * Math.cos((i / 72) * Math.PI * 2), cz + r * Math.sin((i / 72) * Math.PI * 2)] as Point2)];
+  } else if ('rect' in f) {
+    const [x0, z0, x1, z1] = f.rect;
+    polys = [[[x0, z0], [x1, z0], [x1, z1], [x0, z1]]];
+  } else if ('poly' in f) polys = [f.poly];
+  else if ('gang' in f) {
+    const hw = GANG.width / 2 + 0.2;
+    polys = [[gangToWorld(-hw, 11.3), gangToWorld(hw, 11.3), gangToWorld(hw, GANG.sEnd + 0.2), gangToWorld(-hw, GANG.sEnd + 0.2)]];
+  } else
+    for (const fl of building.floors)
+      for (const room of fl.rooms)
+        if (f.rooms.includes(room.id)) {
+          polys.push(room.outline);
+          if (def.floor === undefined) floor = roomElevation(fl, room);
+          roomIds.push(room.id);
+        }
+  if (!polys.length) continue;
+  const all = polys.flat();
+  const xs = all.map((p) => p[0]);
+  const zs = all.map((p) => p[1]);
+  const center = new THREE.Vector3((Math.min(...xs) + Math.max(...xs)) / 2, floor, (Math.min(...zs) + Math.max(...zs)) / 2);
+  const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs));
+  const height = def.height;
+  const color = KIND_COLOR[def.kind];
+  const modeled = def.show.length > 0;
+  // hover i lista: lysende volum som synes gjennom bygget
+  const hl = new THREE.Group();
+  hl.visible = false;
+  const hlFill = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+  const hlLine = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false });
+  // røntgen: farget gulv, kanter som bygges opp nedenfra, volum (når lokalet ikke er innredet) og skanneplan
+  const fx = new THREE.Group();
+  fx.visible = false;
+  const plateMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: modeled ? 0.22 : 0.3, depthWrite: false, side: THREE.DoubleSide });
+  const edgeMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, clippingPlanes: CLIP });
+  const volMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: CLIP });
+  const scanMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+  const scan = new THREE.Group();
+  for (const poly of polys) {
+    const shape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const vol = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false, curveSegments: 1 });
+    vol.rotateX(-Math.PI / 2);
+    vol.translate(0, floor + 0.05, 0);
+    const hv = new THREE.Mesh(vol, hlFill);
+    hv.renderOrder = 20;
+    const he = new THREE.LineSegments(new THREE.EdgesGeometry(vol, 30), hlLine);
+    he.renderOrder = 21;
+    hl.add(hv, he);
+    const flat = new THREE.ShapeGeometry(shape);
+    flat.rotateX(-Math.PI / 2);
+    const plate = new THREE.Mesh(flat.clone().translate(0, floor + 0.04, 0), plateMat);
+    fx.add(plate, new THREE.LineSegments(new THREE.EdgesGeometry(vol, 30), edgeMat));
+    if (!modeled) fx.add(new THREE.Mesh(vol, volMat));
+    scan.add(new THREE.Mesh(flat, scanMat));
+  }
+  fx.add(scan);
+  toLayer(fx, XRAY);
+  hlRoot.add(hl);
+  xrayRoot.add(fx);
+  const spots = building.spots.filter((sp) => (def.spotRooms ?? roomIds).includes(sp.roomId));
+  venues.set(def.id, { def, polys, floor, height, center, diag, hl, hlFill, fx, scan, scanMat, spots });
+}
+// byggets omriss som tynne røntgenlinjer (volumene i building.json)
+const xrayLines = new THREE.LineBasicMaterial({ color: 0x33404c, transparent: true, opacity: 0, depthWrite: false });
+{
+  const g = new THREE.Group();
+  for (const m of building.massing ?? []) {
+    const y0 = Math.max(m.base, -1.2);
+    let geo: THREE.BufferGeometry;
+    if (m.circle) {
+      geo = new THREE.CylinderGeometry(m.circle.radius, m.circle.radius, m.eave - y0, 96, 1, true);
+      geo.translate(m.circle.center[0], (m.eave + y0) / 2, m.circle.center[1]);
+    } else if (m.outline) {
+      geo = new THREE.ExtrudeGeometry(new THREE.Shape(m.outline.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: m.eave - y0, bevelEnabled: false });
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(0, y0, 0);
+    } else continue;
+    g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), xrayLines));
+  }
+  g.visible = false;
+  toLayer(g, XRAY);
+  g.name = 'røntgen-omriss';
+  xrayRoot.add(g);
+}
+const xrayOutline = xrayRoot.getObjectByName('røntgen-omriss')!;
+// laget som bleker bygget (tegnes over hele bildet mellom de to tegningene)
+const overlayScene = new THREE.Scene();
+const overlayCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const overlayMat = new THREE.MeshBasicMaterial({ color: 0xe6ebee, transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false });
+overlayScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), overlayMat));
+
+let focus: Venue | null = null;
+let hoverVenue: Venue | null = null;
+/** amount: hvor bleket bygget er (0–1); reveal: hvor langt lokalet er bygget opp (0–1); dir: +1 inn, −1 ut. */
+const xr = { amount: 0, target: 0, reveal: 0, dir: 1 };
+const shadowFlags = new Map<THREE.Mesh, boolean>();
+
+/** Lokalets interiør og effekter over i røntgenlaget (og uten skygge fra bygget rundt). */
+function engageVenue(v: Venue) {
+  for (const name of v.def.show) {
+    const g = interiors.get(name);
+    if (!g) continue;
+    g.visible = true;
+    toLayer(g, XRAY);
+    g.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      shadowFlags.set(m, m.receiveShadow);
+      m.receiveShadow = false;
+    });
+  }
+  v.fx.visible = true;
+  xrayOutline.visible = !v.def.site; // byggets omriss bare på Samfundet
+}
+function releaseVenue(v: Venue) {
+  for (const name of v.def.show) {
+    const g = interiors.get(name);
+    if (g) toLayer(g, 0);
+  }
+  for (const [m, r] of shadowFlags) m.receiveShadow = r;
+  shadowFlags.clear();
+  v.fx.visible = false;
+  xrayOutline.visible = false;
+}
+
+function venueView(v: Venue) {
+  const target = v.center.clone().setY(v.floor + v.height * 0.4);
+  const az = THREE.MathUtils.degToRad(v.def.view?.az ?? 215);
+  const el = THREE.MathUtils.degToRad(v.def.view?.el ?? 36);
+  const dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+  return { pos: target.clone().add(dir.multiplyScalar(Math.max(28, Math.min(95, v.diag * 1.15 + 18)))), target };
+}
+
+// --- Steder: Samfundet og Dødens dal ------------------------------------------
+type Place = 'samfundet' | 'dodensdal';
+let place: Place = 'samfundet';
+const fadeEl = document.createElement('div');
+fadeEl.className = 'fade';
+app.after(fadeEl); // over lerretet, under panelene
+/** Kort overgang: skjermen dekkes, `swap` bytter sted, og bildet kommer tilbake. */
+function fadeSwap(swap: () => void) {
+  fadeEl.classList.add('on');
+  setTimeout(() => {
+    swap();
+    requestAnimationFrame(() => fadeEl.classList.remove('on'));
+  }, 300);
+}
+function setPlace(p: Place) {
+  if (p === place) return;
+  place = p;
+  if (p !== 'dodensdal' && concertOn) {
+    concertOn = false;
+    setCinematic(false);
+    stopMovie();
+    dal.concert.setOn(false);
+  }
+  ui.setConcert(p === 'dodensdal', concertOn);
+  ui.setPlace(p);
+  ui.setDalView(null);
+  setHoverVenue(null);
+  applyVisibility();
+  applyLook();
+}
+
+// --- Konsertmodus i Dødens dal ----------------------------------------------
+let concertOn = false;
+/** Kameravinkler i teltet (teltets koordinater): fra publikum, fra scenen og oversikt bakfra. */
+const CONCERT_VIEWS: { name: string; v: [number, number, number, number, number, number] }[] = [
+  { name: 'Utenfra', v: [-112, 30, -52, -10, 4, 6] },
+  { name: 'Fra publikum', v: [-9, 2.8, 2.5, 36, 6.0, 0] },
+  { name: 'Fra scenen', v: [37.0, 3.6, 6.5, -20, 1.2, -3] },
+  { name: 'Bakerst i teltet', v: [-38, 9.5, 13, 30, 3.5, -2] },
+];
+// cinematic: kameraet klipper mellom vinkler på takten (se cinematic.ts); avbrytes når brukeren drar
+const cine = createCinematic(SITE.origin);
+let cineOn = false;
+function setCinematic(on: boolean) {
+  on = on && concertOn;
+  if (cineOn && !on) cine.stop(camera);
+  cineOn = on;
+  controls.enabled = !on;
+  fly.active = false;
+  if (on) cine.start(dal.concert.drive?.beat ?? 0, camera);
+  ui.setCinematic(on);
+}
+renderer.domElement.addEventListener('pointerdown', () => {
+  if (cineOn) setCinematic(false);
+});
+function concertView(i: number) {
+  setCinematic(false);
+  ui.setDalView(i);
+  const [x, y, z, tx, ty, tz] = CONCERT_VIEWS[i].v;
+  const [ox, oz] = SITE.origin;
+  flyTo(new THREE.Vector3(x + ox, y, z + oz), new THREE.Vector3(tx + ox, ty, tz + oz));
+}
+// aftermovie på skjermene, med lys og publikum i takt med musikken (se aftermovie.ts)
+const movie = new Aftermovie();
+let movieOn = false;
+movie.video.addEventListener('ended', () => {
+  movieOn = false;
+  dal.concert.setScreen(null);
+  ui.setMovie('paused');
+});
+async function startMovie() {
+  if (!movie.loaded) {
+    // public/aftermovie.mp4 lastes av seg selv hvis den finnes; ellers velges fila
+    const url = '/aftermovie.mp4';
+    const ok = await fetch(url, { method: 'HEAD' })
+      .then((r) => r.ok && (r.headers.get('content-type') ?? '').startsWith('video'))
+      .catch(() => false);
+    if (!ok) {
+      ui.pickMovie();
+      return;
+    }
+    movie.load(url);
+  }
+  setConcert(true);
+  if (!concertOn) return;
+  movieOn = true;
+  dal.concert.setScreen(movie.texture);
+  if (movie.video.ended) movie.video.currentTime = 0;
+  await movie.play().catch(() => {});
+  ui.setMovie(movie.playing ? 'playing' : 'paused');
+}
+function toggleMovie() {
+  if (movieOn && movie.playing) {
+    movie.pause();
+    ui.setMovie('paused');
+  } else void startMovie();
+}
+function stopMovie() {
+  movie.pause();
+  movieOn = false;
+  dal.concert.setScreen(null);
+  ui.setMovie(movie.loaded ? 'paused' : 'none');
+}
+
+function setConcert(on: boolean) {
+  on = on && place === 'dodensdal' && mode === 'ute';
+  if (on === concertOn) return;
+  concertOn = on;
+  if (!on) {
+    stopMovie();
+    setCinematic(false);
+  }
+  dal.concert.setOn(on);
+  if (on) {
+    dropFocus();
+    setLook(true);
+    concertView(1);
+  } else applyLook();
+  ui.setConcert(place === 'dodensdal', concertOn);
+}
+
+/** Viser et lokale i røntgen (eller lukker det valgte med null). */
+function focusVenue(id: string | null) {
+  const v = id ? venues.get(id) ?? null : null;
+  // lokaler på et annet sted: bytt sted bak en overgang, og vis lokalet derfra
+  const target: Place = v?.def.site ?? 'samfundet';
+  if (v && target !== place) {
+    dropFocus();
+    if (cutHeight !== null) {
+      cutHeight = null;
+      ui.setCut(0, 'Lukket');
+    }
+    if (mode !== 'ute') setMode('ute');
+    fadeSwap(() => {
+      setPlace(target);
+      focusVenue(v.def.id);
+      const view = venueView(v);
+      camera.position.copy(view.pos);
+      controls.target.copy(view.target);
+      fly.active = false;
+    });
+    return;
+  }
+  if (!v) {
+    if (!focus) return;
+    xr.target = 0;
+    xr.dir = -1;
+    ui.setVenue(null);
+    ui.showVenue(null);
+    return;
+  }
+  if (mode !== 'ute') setMode('ute');
+  if (cutHeight !== null) {
+    cutHeight = null;
+    ui.setCut(0, 'Lukket');
+  }
+  if (focus && focus !== v) releaseVenue(focus);
+  const was = focus;
+  focus = v;
+  setHoverVenue(null);
+  applyVisibility();
+  engageVenue(v);
+  xr.target = 1;
+  xr.dir = 1;
+  if (was !== v) xr.reveal = 0;
+  ui.setOutStation(null);
+  ui.setVenue(v.def.id);
+  ui.showVenue({
+    name: v.def.name,
+    kindLabel: KIND_SINGLE[v.def.kind],
+    where: v.def.where,
+    blurb: v.def.blurb,
+    color: KIND_COLOR[v.def.kind],
+    modeled: v.def.show.length > 0,
+    canEnter: !!v.def.station,
+    spots: v.spots,
+    capacity: v.def.capacity,
+    away: !!v.def.site,
+  });
+  const view = venueView(v);
+  flyTo(view.pos, view.target);
+}
+
+/** Bytter sted fra panelet: Dødens dal vises utenfra (uten røntgen), Samfundet fra oversikten. */
+function goPlace(p: Place) {
+  if (p === 'samfundet') {
+    goOutStation(0);
+    return;
+  }
+  if (place === 'dodensdal') {
+    concertView(0);
+    return;
+  }
+  dropFocus();
+  if (cutHeight !== null) {
+    cutHeight = null;
+    ui.setCut(0, 'Lukket');
+  }
+  if (mode !== 'ute') setMode('ute');
+  fadeSwap(() => {
+    setPlace('dodensdal');
+    const [x, y, z, tx, ty, tz] = CONCERT_VIEWS[0].v;
+    const [ox, oz] = SITE.origin;
+    camera.position.set(x + ox, y, z + oz);
+    controls.target.set(tx + ox, ty, tz + oz);
+    fly.active = false;
+    ui.setDalView(0);
+  });
+}
+
+/** Lukker et valgt lokale med en gang (når snittet, en kamerastasjon eller en annen modus velges). */
+function dropFocus() {
+  if (!focus) return;
+  releaseVenue(focus);
+  focus = null;
+  xr.amount = xr.target = xr.reveal = 0;
+  ui.setVenue(null);
+  ui.showVenue(null);
+}
+
+function setHoverVenue(id: string | null) {
+  const v = id ? venues.get(id) ?? null : null;
+  if (hoverVenue) hoverVenue.hl.visible = false;
+  hoverVenue = v && v !== focus && mode === 'ute' && (v.def.site ?? 'samfundet') === place ? v : null;
+  if (hoverVenue) hoverVenue.hl.visible = true;
+}
+
+/** Oppdaterer røntgenanimasjonen (kalles hver ramme). */
+function updateXray(dt: number) {
+  if (!focus) return;
+  xr.amount += (xr.target - xr.amount) * (1 - Math.exp(-dt * (xr.dir > 0 ? 5 : 8)));
+  xr.reveal = THREE.MathUtils.clamp(xr.reveal + (xr.dir * dt) / (xr.dir > 0 ? 1.5 : 0.55), 0, 1);
+  if (xr.dir < 0 && xr.reveal <= 0 && xr.amount < 0.02) {
+    releaseVenue(focus);
+    focus = null;
+    xr.amount = 0;
+    applyVisibility();
+  }
+}
+
+/** Tegner bildet: vanlig, eller i røntgen når et lokale er valgt. */
+function renderFrame() {
+  const v = focus;
+  if (!v || mode !== 'ute') {
+    renderer.render(scene, camera);
+    return;
+  }
+  setClipY(1e4);
+  renderer.render(scene, camera);
+  renderer.autoClear = false;
+  overlayMat.color.set(night ? 0x101a2c : 0xe6ebee);
+  overlayMat.opacity = 0.64 * xr.amount;
+  renderer.render(overlayScene, overlayCam);
+  renderer.clearDepth();
+  const bg = scene.background;
+  scene.background = null;
+  const autoShadow = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  // lokalet bygges opp nedenfra: klippeplanet og skanneplanet stiger fra gulvet til taket
+  const e = xr.reveal < 0.5 ? 4 * xr.reveal ** 3 : 1 - (-2 * xr.reveal + 2) ** 3 / 2;
+  const ry = v.floor - 0.05 + e * (v.height + 0.6);
+  setClipY(ry); // ferdig bygget: klippes på romhøyden, så himlinger og tak ikke skjuler lokalet
+  v.scan.position.y = ry;
+  v.scan.visible = xr.reveal > 0.001 && xr.reveal < 0.999;
+  v.scanMat.opacity = 0.4 * Math.sin(Math.PI * Math.min(1, xr.reveal * 1.05));
+  xrayLines.color.set(night ? 0x9fb6d9 : 0x33404c);
+  xrayLines.opacity = 0.5 * xr.amount;
+  camera.layers.set(XRAY);
+  renderer.render(scene, camera);
+  camera.layers.set(0);
+  setClipY(1e4);
+  scene.background = bg;
+  renderer.shadowMap.autoUpdate = autoShadow;
+  renderer.autoClear = true;
+}
+
+function floorAt(h: number) {
+  const sorted = [...building.floors].sort((a, b) => a.elevation - b.elevation);
+  let f = sorted[0];
+  for (const x of sorted) if (x.elevation - 0.05 <= h) f = x;
+  return f;
+}
+
+function setCut(h: number | null) {
+  dropFocus();
+  place = 'samfundet'; // snittet gjelder Samfundet
+  cutHeight = h === null || h >= CUT_TOP ? null : Math.max(CUT_BOTTOM, h);
+  applyVisibility();
+  const label = cutHeight === null ? 'Lukket' : `Snitt gjennom ${floorAt(cutHeight).name.toLowerCase()} (${cutHeight.toFixed(1).replace('.', ',')} m)`;
+  ui.setCut(cutHeight === null ? 0 : (CUT_TOP - cutHeight) / (CUT_TOP - CUT_BOTTOM), label);
+}
+
+/** Hva som vises i hver modus (og om bygget er åpnet). */
+function applyVisibility() {
+  const inside = mode === 'storsalen';
+  const ute = mode === 'ute';
+  const full = ute && cutHeight !== null; // hele bygget snittet
+  const atDal = place === 'dodensdal';
+  exterior.group.visible = ute && !atDal;
+  dal.group.visible = ute && atDal;
+  slabs.visible = full && !atDal;
+  sal.group.visible = inside || (ute && !atDal && (full || !!focus));
+  signs.group.visible = inside || full;
+  for (const [name, g] of interiors)
+    g.visible =
+      name === 'dodensdal-inne'
+        ? ute && atDal // teltet står åpent: innsiden synes gjennom portene hele tiden
+        : inside
+          ? SAL_PARTS.includes(name)
+          : ute && focus
+            ? focus.def.show.includes(name)
+            : // Minglehallen synes gjennom glasset utenfra; de andre bare når bygget snittes
+              (name === 'nybygg-plan1' && ute && !atDal) || (full && !name.startsWith('bakrom'));
+  for (const l of interiorLights) l.visible = inside;
+  if (salHemi) salHemi.visible = inside;
+  setClipY(full ? cutHeight! : 1e4);
+}
+
+// --- Etasjeplaner (verktøyvisning) ----------------------------------------
+const EXPLODE_GAP = 6;
+let activeFloor: string | null = null;
+let exploded = false;
+const targetY = new Map<FloorObject, number>();
+const targetOpacity = new Map<FloorObject, number>();
+const currentOpacity = new Map<FloorObject, number>();
+
+function updateFloorTargets() {
+  const order = [...plans.floors].sort((a, b) => a.baseY - b.baseY);
+  const activeIdx = order.findIndex((f) => f.floor.id === activeFloor);
+  order.forEach((fo, i) => {
+    let y = fo.baseY + (exploded ? i * EXPLODE_GAP : 0);
+    let visible = 1;
+    if (activeFloor !== null) {
+      if (i > activeIdx) {
+        visible = 0;
+        y += 8;
+      } else if (i < activeIdx) visible = 0.25;
+    }
+    targetY.set(fo, y);
+    targetOpacity.set(fo, visible);
+  });
+}
+
+function setOpacity(obj: THREE.Object3D, opacity: number) {
+  obj.visible = opacity > 0.02;
+  obj.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    const m = mesh.material as THREE.MeshStandardMaterial | undefined;
+    if (!m || Array.isArray(m) || !('opacity' in m)) return;
+    if (!m.userData.cloned) {
+      mesh.material = m.clone();
+      (mesh.material as THREE.Material).userData.cloned = true;
+    }
+    const mm = mesh.material as THREE.MeshStandardMaterial;
+    mm.transparent = opacity < 1;
+    mm.opacity = opacity;
+    mm.depthWrite = opacity >= 1;
+  });
+}
+
+// --- Kamera: myke overganger mellom mål ------------------------------------
+const fly = { pos: new THREE.Vector3(), target: new THREE.Vector3(), active: false };
+function flyTo(pos: THREE.Vector3, target: THREE.Vector3) {
+  fly.pos.copy(pos);
+  fly.target.copy(target);
+  fly.active = true;
+}
+controls.addEventListener('start', () => (fly.active = false));
+
+const salToWorld = (v: THREE.Vector3) => sal.group.localToWorld(v.clone());
+
+function exteriorView() {
+  // fra sørvest, med rundbygget (vest) mot kameraet
+  const dir = new THREE.Vector3(-0.55, 0.62, -1).normalize();
+  return { pos: bldCenter.clone().add(dir.multiplyScalar(bldSize * 0.95)), target: bldCenter.clone().setY(6) };
+}
+
+function planView() {
+  const box = new THREE.Box3().setFromObject(plans.root);
+  const c = box.getCenter(new THREE.Vector3());
+  const s = Math.max(box.getSize(new THREE.Vector3()).length(), 20);
+  return { pos: c.clone().add(new THREE.Vector3(1, 0.85, 1).normalize().multiplyScalar(s * 1.2)), target: c };
+}
+
+// --- Dag og kveld ---------------------------------------------------------
+let night = false;
+const nightLights = new THREE.Group();
+nightLights.name = 'kveldslys';
+{
+  // gatelys nær rundbygget og varme lyskastere fra bakken mot fasaden (som på kveldsbildet)
+  for (const [x, z] of [[-22, -23.6], [5, -23.6], [-25.1, 2]]) {
+    const l = new THREE.PointLight(0xffcf8a, 160, 38, 2);
+    l.position.set(x, terrainHeight(x, z) + 6.2, z);
+    nightLights.add(l);
+  }
+  const r = 14.3;
+  for (const deg of [205, 238, 270, 302]) {
+    const a = (deg * Math.PI) / 180;
+    // lyskasteren foran inngangen står nærmere og peker bratt opp, så den svarte døra ikke flombelyses
+    const entry = deg === 270;
+    const s = new THREE.SpotLight(0xffb27a, entry ? 420 : 520, 45, 0.85, 1, 2);
+    const lx = salCenter.x + (r + (entry ? 4.5 : 8)) * Math.cos(a);
+    const lz = salCenter.z + (r + (entry ? 4.5 : 8)) * Math.sin(a);
+    s.position.set(lx, terrainHeight(lx, lz) + 0.4, lz);
+    s.target.position.set(salCenter.x + r * Math.cos(a), entry ? 12 : 8, salCenter.z + r * Math.sin(a));
+    nightLights.add(s, s.target);
+  }
+}
+nightLights.visible = false;
+scene.add(nightLights);
+
+function applyLook() {
+  const inside = mode === 'storsalen';
+  const sun = outLights.getObjectByName('sun') as THREE.DirectionalLight;
+  const hemi = outLights.getObjectByName('hemi') as THREE.HemisphereLight;
+  const fill = outLights.getObjectByName('fill') as THREE.DirectionalLight;
+  sun.intensity = night ? 0.22 : 2.7;
+  sun.color.set(night ? 0x9fb4ff : 0xfff0dc);
+  hemi.intensity = night ? 0.4 : 0.65;
+  hemi.color.set(night ? 0x5a6f9a : 0xeef4fa);
+  hemi.groundColor.set(night ? 0x1a140f : 0x6d6150);
+  fill.intensity = night ? 0.08 : 0.45;
+  nightLights.visible = night && mode === 'ute';
+  sky.setOn(night && mode === 'ute' && place === 'samfundet');
+  dal.sky.setOn(night && mode === 'ute' && place === 'dodensdal');
+  // gatelysene og lyskasterne står ved Samfundet: slått av i Dødens dal (samme antall lys, ingen nye shadere)
+  nightLights.traverse((o) => {
+    const l = o as THREE.Light;
+    if (!l.isLight) return;
+    if (l.userData.base === undefined) l.userData.base = l.intensity;
+    l.intensity = place === 'dodensdal' ? 0 : l.userData.base;
+  });
+  const bg = inside ? 0x07080c : mode === 'planer' ? 0xeeeae3 : night ? 0x18263f : 0xdfe6ea;
+  scene.background = new THREE.Color(bg);
+  scene.environment = inside ? envs.room : night ? envs.dusk : envs.sky;
+  scene.environmentIntensity = inside ? 0.22 : night ? 0.5 : 0.75;
+  scene.fog = mode === 'ute' ? new THREE.Fog(bg, bldSize * 2.2, bldSize * 5) : null;
+  renderer.toneMappingExposure = inside ? 1.05 : night ? 1.35 : 1.0;
+  scene.traverse((o) => {
+    // lys med dag/kveld-styrke (f.eks. lampene inne i glasstårnet)
+    const lg = o.userData?.glow as { day: number; night: number } | undefined;
+    if (lg && (o as THREE.Light).isLight) (o as THREE.Light).intensity = night && !inside ? lg.night : lg.day;
+    const mm = (o as THREE.Mesh).material;
+    if (!mm) return;
+    for (const m of Array.isArray(mm) ? mm : [mm]) {
+      const g = m.userData?.glow as { day: number; night: number } | undefined;
+      if (g) (m as THREE.MeshStandardMaterial).emissiveIntensity = night && !inside ? g.night : g.day;
+    }
+  });
+}
+
+function setLook(n: boolean) {
+  night = n;
+  ui.setLook(n);
+  applyLook();
+}
+
+// --- Kamerastasjoner ute (som bildene) ------------------------------------
+const OUT_STATIONS: { name: string; view: () => { pos: THREE.Vector3; target: THREE.Vector3 } }[] = [
+  { name: 'Oversikt', view: () => exteriorView() },
+  { name: 'Elgeseter gate', view: () => ({ pos: new THREE.Vector3(-44, terrainHeight(-44, -36) + 1.7, -36), target: new THREE.Vector3(-6, 7.8, 9) }) },
+  { name: 'Inngangen', view: () => ({ pos: new THREE.Vector3(2, terrainHeight(2, -52) + 1.7, -52), target: new THREE.Vector3(0, 8, 0) }) },
+  { name: 'Fra luften', view: () => ({ pos: new THREE.Vector3(-74, 50, 36), target: new THREE.Vector3(4, 2, 30) }) },
+];
+function goOutStation(i: number) {
+  if (place !== 'samfundet') {
+    dropFocus();
+    fadeSwap(() => {
+      setPlace('samfundet');
+      goOutStation(i);
+      const v = OUT_STATIONS[i].view();
+      camera.position.copy(v.pos);
+      controls.target.copy(v.target);
+      fly.active = false;
+    });
+    return;
+  }
+  dropFocus();
+  if (mode !== 'ute') setMode('ute');
+  applyVisibility();
+  ui.setOutStation(i);
+  const v = OUT_STATIONS[i].view();
+  flyTo(v.pos, v.target);
+}
+
+// --- Moduser --------------------------------------------------------------
+let mode: Mode = 'ute';
+let station: number | null = null;
+
+function goStation(i: number) {
+  station = i;
+  ui.setStation(i);
+  const s = sal.stations[i];
+  flyTo(salToWorld(s.position), salToWorld(s.target));
+}
+
+function setMode(m: Mode) {
+  if (m !== 'ute') place = 'samfundet';
+  if (m !== 'ute') dropFocus();
+  setHoverVenue(null);
+  mode = m;
+  ui.setMode(m);
+  ui.showInfo(null);
+  ui.placeLabel(null);
+  const inside = m === 'storsalen';
+  applyVisibility();
+  outLights.visible = !inside;
+  plans.root.visible = m === 'planer';
+  // nærplanet: lite inne i salen, større ute (gir mye bedre dybdepresisjon, så tette flater ikke flimrer)
+  camera.near = inside ? 0.1 : 0.5;
+  camera.updateProjectionMatrix();
+  applyLook();
+
+  if (inside) {
+    controls.minDistance = 0.2;
+    controls.maxDistance = 26;
+    controls.minPolarAngle = 0.05;
+    controls.maxPolarAngle = Math.PI * 0.94;
+    goStation(station ?? 0);
+  } else {
+    station = null;
+    ui.setStation(null);
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    if (m === 'ute') {
+      controls.minDistance = 15;
+      controls.maxDistance = bldSize * 3;
+      const v = exteriorView();
+      flyTo(v.pos, v.target);
+    } else {
+      controls.minDistance = 10;
+      controls.maxDistance = 200;
+      updateFloorTargets();
+      const v = planView();
+      flyTo(v.pos, v.target);
+    }
+  }
+}
+
+const ui = createUI({
+  // Dødens dal er et eget sted (kortet øverst i panelet), ikke et lokale i lista
+  venues: VENUES.filter((d) => venues.has(d.id) && !d.site).map((d) => ({ id: d.id, name: d.name, group: KIND_LABEL[d.kind], color: KIND_COLOR[d.kind] })),
+  onPlace: (p) => goPlace(p),
+  dalViews: CONCERT_VIEWS.map((v) => v.name),
+  onVenueBack: () => goOutStation(0),
+  onConcert: (on) => setConcert(on),
+  onConcertView: (i) => concertView(i),
+  onMovie: () => toggleMovie(),
+  onMovieFile: (f) => {
+    if (place !== 'dodensdal') return;
+    movie.load(f);
+    void startMovie();
+  },
+  onPyro: () => dal.concert.fire('pyro'),
+  onCinematic: () => setCinematic(!cineOn),
+  onVenue: focusVenue,
+  onVenueHover: setHoverVenue,
+  onVenueEnter() {
+    const st = focus?.def.station;
+    if (!st) return;
+    const i = sal.stations.findIndex((x) => x.name === st);
+    setMode('storsalen');
+    if (i >= 0) goStation(i);
+  },
+  stations: sal.stations.map((s) => s.name),
+  onMode: setMode,
+  onStation: goStation,
+  outStations: OUT_STATIONS.map((s) => s.name),
+  onOutStation: goOutStation,
+  onLook: setLook,
+  cutFloors: [...building.floors].sort((a, b) => b.elevation - a.elevation).map((f) => ({ id: f.id, name: f.name })),
+  onCut(frac) {
+    setCut(frac <= 0.001 ? null : CUT_TOP - frac * (CUT_TOP - CUT_BOTTOM));
+  },
+  onCutFloor(id) {
+    if (id === null) return setCut(null);
+    const f = building.floors.find((x) => x.id === id)!;
+    setCut(f.elevation + 1.7);
+  },
+});
+
+/** Hold kameraet inne i salen (eller scenerommet), eller i Rundhallen under, i Storsal-modus. */
+function clampInside() {
+  if (fly.active) return; // flyturen mellom stasjonene går rett gjennom salgulvet
+  const p = sal.group.worldToLocal(camera.position.clone());
+  // Rundhallen når blikkpunktet ligger under salgulvet
+  const under = sal.group.worldToLocal(controls.target.clone()).y < -0.5;
+  const inStage = !under && p.x > SAL.stageX[0] + 0.3 && p.x < SAL.stageX[1] - 0.3 && p.z > 8 && p.z < SAL.stageBack - 0.4;
+  const r = Math.hypot(p.x, p.z);
+  // gangen opp til Origo går ut av Rundhallen mot øst
+  const g = localToGang(p.x, p.z);
+  const inGang = under && g.s > 9 && Math.abs(g.u) < GANG.width / 2 + 0.3 && r > RUNDHALL.wall - 0.6;
+  if (inGang) {
+    const q = gangToLocal(THREE.MathUtils.clamp(g.u, -GANG.width / 2 + 0.35, GANG.width / 2 - 0.35), Math.min(g.s, GANG.sEnd - 0.4));
+    p.x = q.x;
+    p.z = q.z;
+    const f = gangFloorLocal(p.x, p.z);
+    p.y = THREE.MathUtils.clamp(p.y, f + 0.4, f + 2.8);
+    camera.position.copy(sal.group.localToWorld(p));
+    return;
+  }
+  const maxR = (under ? RUNDHALL.wall : SAL.R) - 0.45;
+  if (!inStage && r > maxR) {
+    p.x *= maxR / r;
+    p.z *= maxR / r;
+  }
+  p.y = under ? THREE.MathUtils.clamp(p.y, RUNDHALL.floor + 0.4, RUNDHALL.ceiling - 0.2) : THREE.MathUtils.clamp(p.y, 0.5, 10);
+  camera.position.copy(sal.group.localToWorld(p));
+}
+
+// --- Plukking -------------------------------------------------------------
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let hovered: THREE.Object3D | null = null;
+
+function pickables(): THREE.Object3D[] {
+  if (mode === 'ute') return exterior.enterables;
+  if (mode === 'storsalen') return [];
+  const list: THREE.Object3D[] = [];
+  for (const s of plans.spots) if (s.mesh.parent?.visible) list.push(s.mesh);
+  for (const r of plans.rooms) if (r.mesh.parent?.parent?.visible) list.push(r.mesh);
+  return list;
+}
+
+function pick(ev: PointerEvent) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  return raycaster.intersectObjects(pickables(), false)[0]?.object ?? null;
+}
+
+function setHover(obj: THREE.Object3D | null) {
+  if (obj === hovered) return;
+  const glow = (o: THREE.Object3D | null, on: boolean) => {
+    const m = (o as THREE.Mesh | null)?.material as THREE.MeshStandardMaterial | undefined;
+    if (!m || Array.isArray(m) || !('emissive' in m)) return;
+    if (o!.userData.spotId) m.emissiveIntensity = on ? 1.2 : (o!.userData.baseEmissive ?? 0);
+  };
+  glow(hovered, false);
+  hovered = obj;
+  glow(hovered, true);
+  renderer.domElement.style.cursor = hovered ? 'pointer' : '';
+}
+
+renderer.domElement.addEventListener('pointermove', (ev) => setHover(pick(ev)));
+let downAt = { x: 0, y: 0 };
+renderer.domElement.addEventListener('pointerdown', (ev) => (downAt = { x: ev.clientX, y: ev.clientY }));
+renderer.domElement.addEventListener('pointerup', (ev) => {
+  if (Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) > 4) return;
+  const hit = pick(ev);
+  if (mode === 'ute' && !hit?.userData.spotId) {
+    if (hit?.userData.enter === 'storsalen') setMode('storsalen');
+    return;
+  }
+  if (!hit) return ui.showInfo(null);
+  if (hit.userData.spotId) {
+    const s = building.spots.find((x) => x.id === hit.userData.spotId)!;
+    const room = building.floors.flatMap((f) => f.rooms).find((r) => r.id === s.roomId);
+    ui.showInfo({ kind: 'spot', spot: s, roomName: room?.name });
+  } else if (hit.userData.roomId) {
+    const r = plans.rooms.find((x) => x.room.id === hit.userData.roomId)!;
+    ui.showInfo({ kind: 'room', room: r.room, floorName: r.floor.name, spots: building.spots.filter((s) => s.roomId === r.room.id) });
+  }
+});
+document.querySelector('.enter-label')?.addEventListener('click', () => setMode('storsalen'));
+
+// --- Størrelse ------------------------------------------------------------
+function resize() {
+  const { clientWidth: w, clientHeight: h } = app;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  const side = document.querySelector<HTMLElement>('.side');
+  const offset = w > 700 && side ? (side.offsetLeft + side.offsetWidth) / 2 : 0;
+  camera.setViewOffset(w, h, -offset, 0, w, h);
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// start i bygg-visningen
+{
+  const v = exteriorView();
+  camera.position.copy(v.pos);
+  controls.target.copy(v.target);
+}
+setMode('ute');
+
+// Varm opp shaderne mens siden laster, så første snitt, lokale, kveldsvisning eller tur inn i salen
+// ikke fryser: hver tilstand (åpent bygg dag og kveld, Storsal-modus) tegnes én gang med et kamera som
+// ser hele tomta. (compileAsync holder ikke: den kjenner ikke klippeplanene før det tegnes, og
+// skyggekartenes dybdeprogrammer lages bare ved en ekte tegning.) Etter hver tilstand tegnes den
+// vanlige visningen i samme oppgave, så bare den vises.
+{
+  // alle lys virker i begge lagene, så røntgenbildet har samme lysoppsett (og samme shadere)
+  scene.traverse((o) => {
+    if ((o as THREE.Light).isLight) o.layers.enable(XRAY);
+  });
+  const warmCam = new THREE.PerspectiveCamera(110, 1, 1, 6000);
+  warmCam.position.set(bldCenter.x, bldCenter.y + 700, bldCenter.z);
+  warmCam.lookAt(bldCenter);
+  warmCam.layers.enableAll();
+  const fog = scene.fog;
+  const env = scene.environment;
+  const openAll = (n: boolean) => {
+    slabs.visible = sal.group.visible = signs.group.visible = true;
+    for (const g of interiors.values()) g.visible = true;
+    for (const c of hlRoot.children) c.visible = true;
+    for (const v of venues.values()) v.fx.visible = true;
+    xrayOutline.visible = true;
+    nightLights.visible = n;
+    sky.setOn(n, true);
+    scene.environment = n ? envs.dusk : envs.sky;
+  };
+  const insideState = () => {
+    mode = 'storsalen';
+    applyVisibility();
+    exterior.group.visible = false;
+    outLights.visible = false;
+    nightLights.visible = false;
+    scene.fog = null;
+    scene.environment = envs.room;
+  };
+  const restore = () => {
+    mode = 'ute';
+    place = 'samfundet';
+    if (!concertOn) dal.concert.setOn(false);
+    dal.sky.setOn(false, true);
+    scene.fog = fog;
+    scene.environment = env;
+    outLights.visible = true;
+    nightLights.visible = night;
+    sky.setOn(night, true);
+    for (const c of hlRoot.children) c.visible = false;
+    for (const v of venues.values()) v.fx.visible = false;
+    xrayOutline.visible = false;
+    applyVisibility();
+    if (hoverVenue) hoverVenue.hl.visible = true;
+  };
+  const siteState = (n: boolean) => {
+    place = 'dodensdal';
+    applyVisibility();
+    dal.interior.visible = true;
+    // konserten i full drift (lasere, blindere, strober) og skybeamene bak teltet, så alt er kompilert
+    dal.concert.setOn(true);
+    dal.concert.update(46.5); // et laserparti i demo-takten
+    dal.concert.group.traverse((o) => {
+      o.visible = true;
+    });
+    dal.sky.setOn(true, true);
+    for (const c of hlRoot.children) c.visible = true;
+    nightLights.visible = n;
+    scene.environment = n ? envs.dusk : envs.sky;
+  };
+  const steps = [() => openAll(false), () => openAll(true), insideState, () => siteState(false), () => siteState(true)];
+  let i = 0;
+  const next = () => {
+    if (mode !== 'ute' || focus || cutHeight !== null || night) return; // brukeren har allerede begynt
+    steps[i]();
+    renderer.render(scene, warmCam);
+    if (i === 0) {
+      renderer.autoClear = false;
+      renderer.render(overlayScene, overlayCam);
+      renderer.autoClear = true;
+    }
+    restore();
+    renderer.render(scene, camera);
+    if (++i < steps.length) setTimeout(next, 50);
+  };
+  setTimeout(next, 300);
+}
+
+// --- Render-løkke ---------------------------------------------------------
+const clock = new THREE.Clock();
+const tmp = new THREE.Vector3();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const k = 1 - Math.exp(-dt * 4);
+
+  if (fly.active) {
+    camera.position.lerp(fly.pos, k);
+    controls.target.lerp(fly.target, k);
+    if (camera.position.distanceTo(fly.pos) < 0.02 && controls.target.distanceTo(fly.target) < 0.02) fly.active = false;
+  }
+
+  if (mode === 'planer') {
+    const kf = 1 - Math.exp(-dt * 8);
+    for (const fo of plans.floors) {
+      fo.group.position.y += ((targetY.get(fo) ?? fo.baseY) - fo.group.position.y) * kf;
+      const cur = currentOpacity.get(fo) ?? 1;
+      const next = cur + ((targetOpacity.get(fo) ?? 1) - cur) * kf;
+      if (Math.abs(next - cur) > 1e-3 || !currentOpacity.has(fo)) setOpacity(fo.group, next);
+      currentOpacity.set(fo, next);
+    }
+    const t = clock.elapsedTime;
+    for (const s of plans.spots) {
+      s.mesh.rotation.y = t * 1.2;
+      s.mesh.position.y = (s.spot.height ?? 1.5) + 0.7 + Math.sin(t * 2 + s.mesh.id) * 0.15;
+    }
+  }
+
+  updateXray(dt);
+  sky.update(dt, clock.elapsedTime);
+  dal.sky.update(dt, clock.elapsedTime);
+  if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
+  const cd = dal.concert.drive;
+  if (cineOn && cd) cine.update(cd, clock.elapsedTime, camera, controls.target);
+  if (hoverVenue) {
+    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 4);
+    hoverVenue.hlFill.opacity = 0.1 + 0.12 * pulse;
+  }
+
+  if (!cineOn) controls.update();
+  if (mode === 'storsalen') clampInside();
+
+  if (mode === 'ute' && place === 'samfundet' && exterior.rotundaTop && !fly.active && !focus && cutHeight === null) {
+    tmp.copy(exterior.rotundaTop).project(camera);
+    const r = renderer.domElement.getBoundingClientRect();
+    ui.placeLabel(tmp.z < 1 ? { x: r.left + ((tmp.x + 1) / 2) * r.width, y: r.top + ((1 - tmp.y) / 2) * r.height } : null);
+  } else if (mode === 'ute') ui.placeLabel(null);
+
+  renderFrame();
+});
+
+// Feilsøking i dev: window.__samf
+if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, setCinematic, cine } });

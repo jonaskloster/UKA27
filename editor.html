@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="nb">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Romplan-editor – Samfundet 3D</title>
+  </head>
+  <body>
+    <div id="layout">
+      <aside id="side">
+        <header>
+          <h1>Romplan-editor</h1>
+          <a href="/" target="_blank">Åpne 3D ↗</a>
+        </header>
+
+        <section>
+          <h2>Tegning</h2>
+          <select id="drawing"></select>
+          <label>Synlighet <input type="range" id="imgOpacity" min="0" max="1" step="0.05" value="0.8" /></label>
+        </section>
+
+        <section>
+          <h2>Kalibrering</h2>
+          <div class="row">
+            <button data-tool="scale" title="Klikk to punkter og oppgi avstanden i meter">Målestokk</button>
+            <button data-tool="origin" title="Klikk punktet som skal være (0, 0)">Nullpunkt</button>
+          </div>
+          <label>Rotasjon (°) <input type="number" id="rotation" step="0.1" /></label>
+          <label>Referansetegning
+            <select id="ref"><option value="">Ingen</option></select>
+          </label>
+          <label>Synlighet referanse <input type="range" id="refOpacity" min="0" max="1" step="0.05" value="0.45" /></label>
+          <button data-tool="align" title="Klikk samme punkt i denne tegningen og i referansen, to ganger">Juster mot referanse</button>
+          <p id="calib" class="muted"></p>
+        </section>
+
+        <section>
+          <h2>Verktøy</h2>
+          <div class="tools">
+            <button data-tool="select">Velg / flytt <kbd>V</kbd></button>
+            <button data-tool="polygon">Rom (polygon) <kbd>P</kbd></button>
+            <button data-tool="circle">Rom (sirkel) <kbd>C</kbd></button>
+            <button data-tool="hole">Hull i valgt rom <kbd>H</kbd></button>
+            <button data-tool="spot">Synlighetsflate <kbd>M</kbd></button>
+          </div>
+        </section>
+
+        <section>
+          <h2>Etasje <span id="floorName"></span></h2>
+          <div class="row">
+            <label>Gulvnivå (m) <input id="elev" type="number" step="0.1" /></label>
+            <label>Takhøyde (m) <input id="height" type="number" step="0.1" /></label>
+          </div>
+          <label class="check"><input type="checkbox" id="others" /> Vis rom fra etasjen under</label>
+        </section>
+
+        <section id="props"></section>
+
+        <footer>
+          <button id="save" class="primary">Lagre <kbd>⌘S</kbd></button>
+          <span id="saveStatus" class="muted"></span>
+        </footer>
+      </aside>
+      <main>
+        <canvas id="c"></canvas>
+        <div id="hint"></div>
+        <div id="coords"></div>
+      </main>
+    </div>
+    <script type="module" src="/src/editor/main.ts"></script>
+  </body>
+</html>

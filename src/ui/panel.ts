@@ -1,0 +1,338 @@
+import type { Room, VisibilitySpot } from '../data/types';
+import { COLORS, SPOT_LABEL } from '../data/palette';
+
+/*
+ * Panelet: først velges stedet (Samfundet eller Dødens dal, to tydelige kort med hver sin farge), og
+ * resten av panelet handler om det stedet:
+ *  - Samfundet: utsiden eller inne i Storsalen, lokalene, kameravinkler, og snitt gjennom bygget under
+ *    «Avansert».
+ *  - Dødens dal: fakta om teltet, konserten (start/stopp, aftermovie, cinematic, pyro) og kameravinkler.
+ * Felles nederst: dag/kveld. Panelet kan skjules (for presentasjon) og hentes fram med menyknappen.
+ */
+
+type Info =
+  | { kind: 'room'; room: Room; floorName: string; spots: VisibilitySpot[] }
+  | { kind: 'spot'; spot: VisibilitySpot; roomName?: string }
+  | null;
+
+export type Mode = 'ute' | 'storsalen' | 'planer';
+export type PlaceId = 'samfundet' | 'dodensdal';
+
+export interface VenueItem {
+  id: string;
+  name: string;
+  group: string;
+  color: number;
+}
+
+export interface VenueCard {
+  name: string;
+  kindLabel: string;
+  where: string;
+  blurb: string;
+  color: number;
+  modeled: boolean;
+  canEnter: boolean;
+  spots: VisibilitySpot[];
+  capacity?: number;
+  /** Lokalet ligger et annet sted enn Samfundet: knapp tilbake. */
+  away?: boolean;
+}
+
+interface UIOptions {
+  venues: VenueItem[];
+  onPlace(p: PlaceId): void;
+  onVenue(id: string | null): void;
+  onVenueHover(id: string | null): void;
+  onVenueEnter(): void;
+  onVenueBack(): void;
+  onConcert(on: boolean): void;
+  /** Kameravinkler i Dødens dal (indeks i `dalViews`). */
+  dalViews: string[];
+  onConcertView(i: number): void;
+  /** Aftermovie-knappen: last inn / spill / pause. */
+  onMovie(): void;
+  onMovieFile(f: File): void;
+  onPyro(): void;
+  onCinematic(): void;
+  stations: string[];
+  onMode(m: Mode): void;
+  onStation(i: number): void;
+  cutFloors: { id: string; name: string }[];
+  outStations: string[];
+  onOutStation(i: number): void;
+  onLook(night: boolean): void;
+  onCut(frac: number): void;
+  onCutFloor(id: string | null): void;
+}
+
+const HINT: Record<string, string> = {
+  ute: 'Velg et lokale for å se det i bygget. Dra for å rotere, rull for å zoome.',
+  storsalen: 'Du står inne i Storsalen. Dra for å se deg rundt, eller velg en kameravinkel.',
+  dal: 'UKAs store konserttelt. Start konserten for å se teltet fullt, med lys, pyro og visuals.',
+};
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+const fmt = (n: number) => n.toLocaleString('nb-NO');
+
+export function createUI(opts: UIOptions) {
+  const side = document.createElement('aside');
+  side.className = 'side';
+  const groups = [...new Set(opts.venues.map((v) => v.group))];
+  side.innerHTML = `
+    <header class="brand">
+      <div><h1>UKA<span>-27</span></h1><p class="muted">Lokaler og synlighet for partnere</p></div>
+      <button class="icon" data-collapse title="Skjul panelet" aria-label="Skjul panelet">‹</button>
+    </header>
+    <nav class="places" role="tablist">
+      <button role="tab" data-place="samfundet">
+        <b>Samfundet</b><span>Elgeseter gate · ${opts.venues.length} lokaler</span>
+      </button>
+      <button role="tab" data-place="dodensdal">
+        <b>Dødens dal</b><span>Konserttelt · 6&nbsp;400 plasser</span>
+      </button>
+    </nav>
+
+    <section data-place-panel="samfundet">
+      <div class="modes" role="tablist">
+        <button role="tab" data-mode="ute">Utsiden</button>
+        <button role="tab" data-mode="storsalen">Inne i Storsalen</button>
+      </div>
+      <p class="hint" data-hint></p>
+      <div data-for="ute">
+        <h2>Lokaler</h2>
+        <div class="venues">${groups
+          .map(
+            (g) =>
+              `<p class="vgroup">${esc(g)}</p><div class="stations">${opts.venues
+                .filter((v) => v.group === g)
+                .map((v) => `<button data-venue="${v.id}"><i style="background:${hex(v.color)}"></i>${esc(v.name)}</button>`)
+                .join('')}</div>`,
+          )
+          .join('')}</div>
+        <h2>Kamera</h2>
+        <div class="stations">${opts.outStations.map((s, i) => `<button data-out="${i}">${esc(s)}</button>`).join('')}</div>
+        <details class="adv">
+          <summary>Avansert: snitt gjennom bygget</summary>
+          <input type="range" id="cut" min="0" max="1000" value="0" aria-label="Snitt ovenfra" />
+          <p class="muted" id="cutLabel">Lukket</p>
+          <div class="cutfloors"><button data-cut="">Lukk</button>${opts.cutFloors.map((f) => `<button data-cut="${f.id}">${esc(f.name.replace('Plan ', ''))}</button>`).join('')}</div>
+        </details>
+      </div>
+      <div data-for="storsalen">
+        <h2>Kamera</h2>
+        <div class="stations">${opts.stations.map((s, i) => `<button data-station="${i}">${esc(s)}</button>`).join('')}</div>
+        <h2>Synlighetsflater</h2>
+        <ul class="legend">${Object.entries(SPOT_LABEL)
+          .map(([k, v]) => `<li><i style="background:${hex(COLORS.spot[k as VisibilitySpot['type']])}"></i>${v}</li>`)
+          .join('')}</ul>
+      </div>
+    </section>
+
+    <section data-place-panel="dodensdal">
+      <p class="hint">${HINT.dal}</p>
+      <div class="facts">
+        <div><b>6&nbsp;400</b><span>publikum</span></div>
+        <div><b>80 × 40</b><span>meter</span></div>
+        <div><b>3</b><span>LED-skjermer</span></div>
+      </div>
+      <h2>Konsert</h2>
+      <button class="big" data-concert>▶ Start konsert</button>
+      <div class="row">
+        <button data-movie title="Spill aftermovien på skjermene, med lys og publikum i takt">Aftermovie</button>
+        <button data-cine class="on-only" title="Kameraet klipper mellom vinkler i takt med musikken">Cinematic</button>
+        <button data-pyro class="on-only" title="Fyr av pyro">Pyro</button>
+      </div>
+      <p class="muted small">Dra en videofil inn i vinduet for å vise den på skjermene.</p>
+      <h2>Kamera</h2>
+      <div class="stations">${opts.dalViews.map((s, i) => `<button data-cview="${i}">${esc(s)}</button>`).join('')}</div>
+    </section>
+
+    <footer>
+      <h2>Lys</h2>
+      <div class="modes look"><button data-look="day" aria-selected="true">Dag</button><button data-look="night">Kveld</button></div>
+    </footer>
+    <input type="file" accept="video/*" hidden>
+  `;
+  document.body.appendChild(side);
+
+  // skjul / vis panelet
+  const pill = document.createElement('button');
+  pill.className = 'menu-pill hidden';
+  pill.innerHTML = '☰ Meny';
+  document.body.appendChild(pill);
+  const collapse = (on: boolean) => {
+    side.classList.toggle('collapsed', on);
+    pill.classList.toggle('hidden', !on);
+  };
+  side.querySelector<HTMLButtonElement>('[data-collapse]')!.onclick = () => collapse(true);
+  pill.onclick = () => collapse(false);
+
+  side.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((b) => (b.onclick = () => opts.onPlace(b.dataset.place as PlaceId)));
+  const modeButtons = [...side.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+  modeButtons.forEach((b) => (b.onclick = () => opts.onMode(b.dataset.mode as Mode)));
+  side.querySelectorAll<HTMLButtonElement>('[data-station]').forEach((b) => (b.onclick = () => opts.onStation(Number(b.dataset.station))));
+  side.querySelectorAll<HTMLButtonElement>('[data-out]').forEach((b) => (b.onclick = () => opts.onOutStation(Number(b.dataset.out))));
+  side.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => (b.onclick = () => opts.onLook(b.dataset.look === 'night')));
+  side.querySelectorAll<HTMLButtonElement>('[data-venue]').forEach((b) => {
+    b.onclick = () => opts.onVenue(b.classList.contains('active') ? null : b.dataset.venue!);
+    b.onpointerenter = () => opts.onVenueHover(b.dataset.venue!);
+    b.onpointerleave = () => opts.onVenueHover(null);
+  });
+  const cut = side.querySelector<HTMLInputElement>('#cut')!;
+  cut.oninput = () => opts.onCut(Number(cut.value) / 1000);
+  side.querySelectorAll<HTMLButtonElement>('[data-cut]').forEach((b) => (b.onclick = () => opts.onCutFloor(b.dataset.cut || null)));
+
+  // konserten i Dødens dal
+  let concertOn = false;
+  side.querySelector<HTMLButtonElement>('[data-concert]')!.onclick = () => opts.onConcert(!concertOn);
+  side.querySelectorAll<HTMLButtonElement>('[data-cview]').forEach((b) => (b.onclick = () => opts.onConcertView(Number(b.dataset.cview))));
+  side.querySelector<HTMLButtonElement>('[data-movie]')!.onclick = () => opts.onMovie();
+  side.querySelector<HTMLButtonElement>('[data-pyro]')!.onclick = () => opts.onPyro();
+  side.querySelector<HTMLButtonElement>('[data-cine]')!.onclick = () => opts.onCinematic();
+  const movieInput = side.querySelector<HTMLInputElement>('input[type=file]')!;
+  movieInput.addEventListener('change', () => {
+    const f = movieInput.files?.[0];
+    if (f) opts.onMovieFile(f);
+    movieInput.value = '';
+  });
+  // en videofil kan også dras inn i vinduet
+  window.addEventListener('dragover', (e) => {
+    if ([...(e.dataTransfer?.items ?? [])].some((i) => i.type.startsWith('video/'))) e.preventDefault();
+  });
+  window.addEventListener('drop', (e) => {
+    const f = [...(e.dataTransfer?.files ?? [])].find((x) => x.type.startsWith('video/'));
+    if (!f) return;
+    e.preventDefault();
+    opts.onMovieFile(f);
+  });
+
+  const info = document.createElement('section');
+  info.className = 'info hidden';
+  document.body.appendChild(info);
+
+  const label = document.createElement('div');
+  label.className = 'enter-label hidden';
+  label.innerHTML = '<b>Storsalen</b><span>Klikk for å gå inn</span>';
+  document.body.appendChild(label);
+
+  let mode: Mode = 'ute';
+  let placeNow: PlaceId = 'samfundet';
+  const refresh = () => {
+    side.classList.toggle('dal', placeNow === 'dodensdal');
+    side.querySelectorAll<HTMLButtonElement>('[data-place]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.place === placeNow)));
+    side.querySelectorAll<HTMLElement>('[data-place-panel]').forEach((s) => (s.hidden = s.dataset.placePanel !== placeNow));
+    modeButtons.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.mode === mode)));
+    side.querySelectorAll<HTMLElement>('[data-for]').forEach((s) => (s.hidden = s.dataset.for !== mode));
+    side.querySelector('[data-hint]')!.textContent = HINT[mode] ?? '';
+  };
+  refresh();
+
+  return {
+    setMode(m: Mode) {
+      mode = m;
+      refresh();
+    },
+    /** Hvilket sted som vises (panelet bytter innhold og farge). */
+    setPlace(p: PlaceId) {
+      placeNow = p;
+      refresh();
+    },
+    setCut(frac: number, text: string) {
+      cut.value = String(Math.round(frac * 1000));
+      side.querySelector('#cutLabel')!.textContent = text;
+    },
+    setOutStation(i: number | null) {
+      side.querySelectorAll<HTMLButtonElement>('[data-out]').forEach((b) => b.classList.toggle('active', Number(b.dataset.out) === i));
+    },
+    setLook(night: boolean) {
+      side.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => b.setAttribute('aria-selected', String((b.dataset.look === 'night') === night)));
+    },
+    /** Konsertens tilstand (knappene i Dødens dal-panelet). */
+    setConcert(_visible: boolean, on: boolean) {
+      concertOn = on;
+      side.classList.toggle('concert-on', on);
+      side.querySelector('[data-concert]')!.textContent = on ? '■ Stopp konsert' : '▶ Start konsert';
+    },
+    /** Cinematic-knappens tilstand. */
+    setCinematic(on: boolean) {
+      const b = side.querySelector('[data-cine]')!;
+      b.classList.toggle('active', on);
+      b.textContent = on ? 'Cinematic ●' : 'Cinematic';
+    },
+    /** Aftermovie-knappens tilstand. */
+    setMovie(state: 'none' | 'playing' | 'paused') {
+      const b = side.querySelector('[data-movie]')!;
+      b.classList.toggle('active', state === 'playing');
+      b.textContent = state === 'playing' ? 'Pause video' : state === 'paused' ? 'Spill video' : 'Aftermovie';
+    },
+    /** Kameravinkelen som er valgt i Dødens dal (eller null). */
+    setDalView(i: number | null) {
+      side.querySelectorAll<HTMLButtonElement>('[data-cview]').forEach((b) => b.classList.toggle('active', Number(b.dataset.cview) === i));
+    },
+    /** Åpner filvelgeren for videoen. */
+    pickMovie() {
+      movieInput.click();
+    },
+    setVenue(id: string | null) {
+      side.querySelectorAll<HTMLButtonElement>('[data-venue]').forEach((b) => b.classList.toggle('active', b.dataset.venue === id));
+    },
+    /** Kort for et valgt lokale (eller null for å skjule). */
+    showVenue(v: VenueCard | null) {
+      if (!v) {
+        info.classList.add('hidden');
+        return;
+      }
+      info.classList.remove('hidden');
+      info.innerHTML = `
+        <p class="muted"><i class="dot" style="background:${hex(v.color)}"></i>${esc(v.kindLabel)} · ${esc(v.where)}</p>
+        <h2>${esc(v.name)}</h2>
+        <p>${esc(v.blurb)}</p>
+        ${v.capacity ? `<p>Kapasitet: <b>${fmt(v.capacity)}</b></p>` : ''}
+        ${v.modeled ? '' : '<p class="muted">Innredningen kommer. Foreløpig vises bare hvor lokalet ligger.</p>'}
+        ${v.spots.length ? `<h3>Synlighet her</h3><ul>${v.spots.map((s) => `<li>${esc(s.name)} <span class="tag">${SPOT_LABEL[s.type]}</span></li>`).join('')}</ul>` : ''}
+        <div class="card-actions">${v.canEnter ? '<button class="primary" data-act="enter">Gå inn</button>' : ''}${v.away ? '<button data-act="back">Til Samfundet</button>' : ''}<button data-act="close">Lukk</button></div>`;
+      info.querySelector<HTMLButtonElement>('[data-act="back"]')?.addEventListener('click', () => opts.onVenueBack());
+      info.querySelector<HTMLButtonElement>('[data-act="enter"]')?.addEventListener('click', () => opts.onVenueEnter());
+      info.querySelector<HTMLButtonElement>('[data-act="close"]')!.addEventListener('click', () => opts.onVenue(null));
+    },
+    setStation(i: number | null) {
+      side.querySelectorAll<HTMLButtonElement>('[data-station]').forEach((b) => b.classList.toggle('active', Number(b.dataset.station) === i));
+    },
+    /** Etikett over rundbygget i bygg-visningen (skjermkoordinater, eller null for å skjule). */
+    placeLabel(p: { x: number; y: number } | null) {
+      label.classList.toggle('hidden', !p);
+      if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+    },
+    showInfo(data: Info) {
+      if (!data) {
+        info.classList.add('hidden');
+        return;
+      }
+      info.classList.remove('hidden');
+      if (data.kind === 'room') {
+        const { room, floorName, spots } = data;
+        info.innerHTML = `
+          <p class="muted">${esc(floorName)}</p>
+          <h2>${esc(room.name)}</h2>
+          ${room.capacity ? `<p>Kapasitet: <b>${fmt(room.capacity)}</b></p>` : ''}
+          ${room.description ? `<p>${esc(room.description)}</p>` : ''}
+          ${
+            spots.length
+              ? `<h3>Synlighet her</h3><ul>${spots.map((s) => `<li>${esc(s.name)} <span class="tag">${SPOT_LABEL[s.type]}</span></li>`).join('')}</ul>`
+              : '<p class="muted">Ingen registrerte synlighetsflater.</p>'
+          }`;
+      } else {
+        const { spot, roomName } = data;
+        info.innerHTML = `
+          <p class="muted">${SPOT_LABEL[spot.type]}${roomName ? ` · ${esc(roomName)}` : ''}</p>
+          <h2>${esc(spot.name)}</h2>
+          ${spot.mount ? `<p>Størrelse: <b>${String(spot.mount.width).replace('.', ',')} × ${String(spot.mount.height).replace('.', ',')} m</b></p>` : ''}
+          ${spot.description ? `<p>${esc(spot.description)}</p>` : ''}
+          ${spot.reach ? `<p>Estimert eksponering: <b>${fmt(spot.reach)}</b> gjester</p>` : ''}
+          ${spot.priceTier ? `<p>Prisklasse: <b>${spot.priceTier}</b></p>` : ''}`;
+      }
+    },
+  };
+}

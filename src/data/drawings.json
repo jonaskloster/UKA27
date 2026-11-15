@@ -1,0 +1,160 @@
+{
+  "drawings": [
+    {
+      "id": "GB-Plan1",
+      "file": "GB-Plan1.png",
+      "floorId": "U2",
+      "label": "Gammelt bygg",
+      "transform": {
+        "s": 0.024423295816928915,
+        "r": -0.009305185552016423,
+        "tx": -25.232034186845627,
+        "tz": -24.154734643538006
+      },
+      "calibrated": true
+    },
+    {
+      "id": "GB-Plan2",
+      "file": "GB-Plan2.png",
+      "floorId": "U1",
+      "label": "Gammelt bygg",
+      "transform": {
+        "s": 0.023353163851343464,
+        "r": 1.57268029541181,
+        "tx": 37.77710358139483,
+        "tz": 13.036376067682852
+      },
+      "calibrated": true
+    },
+    {
+      "id": "GB-Plan3",
+      "file": "GB-Plan3.png",
+      "floorId": "1",
+      "label": "Gammelt bygg",
+      "transform": {
+        "s": 0.021405508108838463,
+        "r": -0.025603194972863754,
+        "tx": -21.193368704261122,
+        "tz": -20.171156751631454
+      },
+      "calibrated": true
+    },
+    {
+      "id": "GB-Plan4",
+      "file": "GB-Plan4.png",
+      "floorId": "2",
+      "label": "Gammelt bygg",
+      "transform": {
+        "s": 0.022668460838188374,
+        "r": -0.00445680674793184,
+        "tx": -19.406760277281816,
+        "tz": -23.555454094929615
+      },
+      "calibrated": true
+    },
+    {
+      "id": "GB-Plan5",
+      "file": "GB-Plan5.png",
+      "floorId": "3",
+      "label": "Gammelt bygg",
+      "transform": {
+        "s": 0.02162710016969676,
+        "r": -0.03126389841773874,
+        "tx": -21.60527575916872,
+        "tz": -19.961754647610267
+      },
+      "calibrated": true
+    },
+    {
+      "id": "GB-Plan6",
+      "file": "GB-Plan6.png",
+      "floorId": "4",
+      "label": "Gammelt bygg",
+      "transform": {
+        "s": 0.02172484667795998,
+        "r": -0.011373654226854378,
+        "tx": -21.353901974598497,
+        "tz": -21.065771876126917
+      },
+      "calibrated": true
+    },
+    {
+      "id": "NB-plan-U2",
+      "file": "NB-plan-U2.png",
+      "floorId": "U2",
+      "label": "Nytt bygg",
+      "transform": {
+        "s": 0.02826391261862817,
+        "r": 1.5707963267948966,
+        "tx": 33.03577921241087,
+        "tz": 12.79969674380736
+      },
+      "calibrated": true
+    },
+    {
+      "id": "NB-plan-U1",
+      "file": "NB-plan-U1.png",
+      "floorId": "U1",
+      "label": "Nytt bygg",
+      "transform": {
+        "s": 0.02826391261862817,
+        "r": 1.5707963267948966,
+        "tx": 33.03577921241087,
+        "tz": 12.79969674380736
+      },
+      "calibrated": true
+    },
+    {
+      "id": "NB-plan-1",
+      "file": "NB-plan-1.png",
+      "floorId": "1",
+      "label": "Nytt bygg",
+      "transform": {
+        "s": 0.02826391261862817,
+        "r": 1.5707963267948966,
+        "tx": 33.03577921241087,
+        "tz": 12.79969674380736
+      },
+      "calibrated": true
+    },
+    {
+      "id": "NB-plan-2",
+      "file": "NB-plan-2.png",
+      "floorId": "2",
+      "label": "Nytt bygg",
+      "transform": {
+        "s": 0.02826391261862817,
+        "r": 1.5707963267948966,
+        "tx": 33.03577921241087,
+        "tz": 12.79969674380736
+      },
+      "calibrated": true
+    },
+    {
+      "id": "NB-plan-3",
+      "file": "NB-plan-3.png",
+      "floorId": "3",
+      "label": "Nytt bygg",
+      "transform": {
+        "s": 0.02826391261862817,
+        "r": 1.5707963267948966,
+        "tx": 33.03577921241087,
+        "tz": 12.79969674380736
+      },
+      "calibrated": true
+    },
+    {
+      "id": "NB-plan-4",
+      "file": "NB-plan-4.png",
+      "floorId": "4",
+      "label": "Nytt bygg",
+      "transform": {
+        "s": 0.02826391261862817,
+        "r": 1.5707963267948966,
+        "tx": 33.03577921241087,
+        "tz": 12.79969674380736
+      },
+      "calibrated": true
+    }
+  ]
+}

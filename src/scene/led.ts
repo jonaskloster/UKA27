@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+import ukaLogoUrl from '../assets/uka-logo.png';
+import { glow } from './glow';
+
+/*
+ * LED-skjermen over inngangen: UKA-logoen og «27» som en punktmatrise.
+ *
+ * Innholdet ligger i en liten tekstur med én piksel per lysdiode. Selve diodene tegnes i
+ * skyggeleggeren: hver diode er en avrundet firkant med mørke fuger mellom, og kanten
+ * antialiaseres med fwidth. Når kameraet er så langt unna at en diode blir mindre enn et par
+ * skjermpiksler, glir mønsteret over i gjennomsnittsfargen. Da flimrer ikke skjermen når
+ * kameraet beveger seg (et ferdigtegnet punktmønster i en tekstur gir moiré).
+ */
+
+const COLS = 168;
+const ROWS = 18;
+const SS = 4; // overprøving når innholdet tegnes
+
+const BG: [number, number, number] = [236, 242, 244]; // «hvite» dioder, litt kjølige
+const RED: [number, number, number] = [214, 26, 38]; // UKA-rødt, litt lysere enn logoen så det gløder
+
+function paint(target: HTMLCanvasElement, logo: HTMLImageElement | null) {
+  const W = COLS * SS;
+  const H = ROWS * SS;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, W, H);
+  // logoen (beskåret til de røde bokstavene) og «27» i samme høyde
+  const capH = 12 * SS;
+  const top = (H - capH) / 2;
+  const src = { x: 12, y: 15, w: 118, h: 33 };
+  const logoW = (src.w / src.h) * capH;
+  g.font = `900 ${Math.round(capH / 0.716)}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
+  const numW = g.measureText('27').width;
+  const gap = 6 * SS;
+  const total = (logo ? logoW + gap : 0) + numW;
+  let x = (W - total) / 2;
+  if (logo) {
+    g.drawImage(logo, src.x, src.y, src.w, src.h, x, top, logoW, capH);
+    x += logoW + gap;
+  }
+  g.fillStyle = '#951418';
+  g.textBaseline = 'alphabetic';
+  g.fillText('27', x, top + capH);
+  // ned til én piksel per diode, og farget som dioder (hvit bakgrunn → BG, logorødt → RED)
+  const d = document.createElement('canvas');
+  d.width = COLS;
+  d.height = ROWS;
+  const dg = d.getContext('2d')!;
+  dg.imageSmoothingEnabled = true;
+  dg.imageSmoothingQuality = 'high';
+  dg.drawImage(c, 0, 0, COLS, ROWS);
+  const img = dg.getImageData(0, 0, COLS, ROWS);
+  const px = img.data;
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < px.length; k += 4) {
+    const t = Math.min(1, Math.max(0, (255 - px[k + 1]) / 235));
+    const v = 0.94 + rnd() * 0.06;
+    for (let n = 0; n < 3; n++) px[k + n] = Math.round((BG[n] + (RED[n] - BG[n]) * t) * v);
+    px[k + 3] = 255;
+  }
+  target.getContext('2d')!.putImageData(img, 0, 0);
+}
+
+/** Materialet til skjermflaten (UV 0..1 over hele skjermen). */
+export function ledMaterial(day: number, night: number): THREE.MeshStandardMaterial {
+  const c = document.createElement('canvas');
+  c.width = COLS;
+  c.height = ROWS;
+  paint(c, null);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  const img = new Image();
+  img.onload = () => {
+    paint(c, img);
+    tex.needsUpdate = true;
+  };
+  img.src = ukaLogoUrl;
+
+  const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, roughness: 0.35, metalness: 0 });
+  ledShader(mat, COLS, ROWS, 'led-matrix');
+  return glow(mat, day, night);
+}
+
+/** Tegner flaten som en punktmatrise med `cols` × `rows` dioder (over én teksturflis). */
+function ledShader(mat: THREE.MeshStandardMaterial, cols: number, rows: number, key: string) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        float ledM = 1.0;
+        vec3 ledCol = vec3(1.0);
+        #ifdef USE_MAP
+          vec2 ledGrid = vec2(${cols}.0, ${rows}.0);
+          vec2 cuv = vMapUv * ledGrid;
+          vec2 cellUv = (floor(cuv) + 0.5) / ledGrid;
+          vec2 w2 = fwidth(cuv);
+          float w = max(w2.x, w2.y); // hvor mange dioder én skjermpiksel dekker
+          // nært: hver diode har sin egen farge (sentrum av cella), og fugene tegnes med myk kant.
+          // Når en diode blir mindre enn ca. 10 piksler, glir både farge og mønster over i en glatt,
+          // filtrert versjon, så fuger og logokanter ikke hopper mellom piksler når kameraet beveger seg.
+          float far = smoothstep(0.08, 0.22, w);
+          vec3 cellC = textureGrad(map, cellUv, dFdx(vMapUv), dFdy(vMapUv)).rgb;
+          vec3 smoothC = texture2D(map, vMapUv).rgb;
+          ledCol = mix(cellC, smoothC, far);
+          vec2 f = abs(fract(cuv) - 0.5);
+          float d = max(f.x, f.y) + 0.12 * min(f.x, f.y); // avrundet firkant
+          float m = 1.0 - smoothstep(0.4 - w, 0.4 + w, d);
+          ledM = mix(m, 0.62, far);
+          diffuseColor.rgb *= mix(vec3(0.02), ledCol, ledM);
+        #endif
+        `,
+      )
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= ledCol * ledM;');
+  };
+  mat.customProgramCacheKey = () => key;
+  // ekstra sikring mot z-flimmer mot kassen bak
+  mat.polygonOffset = true;
+  mat.polygonOffsetFactor = -2;
+  mat.polygonOffsetUnits = -2;
+}
+
+/**
+ * LED-skjerm som viser et bilde (f.eks. visuals på storskjermene i Dødens dal). `repeatX` gjentar bildet
+ * bortover når skjermen er bredere enn bildet; `cols` og `rows` er diodene per gjentakelse.
+ */
+export function ledImageMaterial(url: string, cols: number, rows: number, day: number, night: number, repeatX = 1) {
+  const tex = new THREE.TextureLoader().load(url);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.x = repeatX;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, roughness: 0.35, metalness: 0 });
+  ledShader(mat, cols, rows, `led-${cols}x${rows}`);
+  return glow(mat, day, night);
+}
+
+/** Skjermens størrelsesforhold (bredde / høyde), så skjermflaten får kvadratiske dioder. */
+export const LED_ASPECT = COLS / ROWS;

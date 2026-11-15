@@ -1,0 +1,9 @@
+node_modules
+dist
+.DS_Store
+
+# Originaltegninger fra Sikringskomiteen – passordbeskyttet, skal aldri i git eller i bygget
+tegninger/
+
+# Aftermovie-videoen (lastes lokalt, for stor til git)
+public/aftermovie.*

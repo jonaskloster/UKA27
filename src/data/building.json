@@ -1,0 +1,1012 @@
+{
+  "name": "Studentersamfundet i Trondheim",
+  "floors": [
+    {
+      "id": "U2",
+      "name": "Plan U2",
+      "elevation": -4.3,
+      "nbElevation": -5.2,
+      "height": 4.3,
+      "rooms": []
+    },
+    {
+      "id": "U1",
+      "name": "Plan U1",
+      "elevation": 0.0,
+      "nbElevation": -1.3,
+      "height": 2.4,
+      "rooms": []
+    },
+    {
+      "id": "1",
+      "name": "Plan 1",
+      "elevation": 2.4,
+      "nbElevation": 2.0,
+      "height": 3.1,
+      "rooms": []
+    },
+    {
+      "id": "2",
+      "name": "Plan 2",
+      "elevation": 5.5,
+      "nbElevation": 6.3,
+      "height": 3.6,
+      "rooms": [
+        {
+          "id": "storsalen",
+          "name": "Storsalen",
+          "category": "scene",
+          "outline": [
+            [
+              11.46,
+              0.14
+            ],
+            [
+              11.36,
+              1.64
+            ],
+            [
+              11.07,
+              3.12
+            ],
+            [
+              10.58,
+              4.54
+            ],
+            [
+              9.92,
+              5.9
+            ],
+            [
+              9.08,
+              7.15
+            ],
+            [
+              8.09,
+              8.28
+            ],
+            [
+              6.95,
+              9.27
+            ],
+            [
+              5.7,
+              10.11
+            ],
+            [
+              4.35,
+              10.78
+            ],
+            [
+              2.93,
+              11.26
+            ],
+            [
+              1.45,
+              11.55
+            ],
+            [
+              -0.06,
+              11.65
+            ],
+            [
+              -1.56,
+              11.55
+            ],
+            [
+              -3.04,
+              11.26
+            ],
+            [
+              -4.46,
+              10.78
+            ],
+            [
+              -5.81,
+              10.11
+            ],
+            [
+              -7.07,
+              9.27
+            ],
+            [
+              -8.2,
+              8.28
+            ],
+            [
+              -9.19,
+              7.15
+            ],
+            [
+              -10.03,
+              5.9
+            ],
+            [
+              -10.69,
+              4.54
+            ],
+            [
+              -11.18,
+              3.12
+            ],
+            [
+              -11.47,
+              1.64
+            ],
+            [
+              -11.57,
+              0.14
+            ],
+            [
+              -11.47,
+              -1.37
+            ],
+            [
+              -11.18,
+              -2.84
+            ],
+            [
+              -10.69,
+              -4.27
+            ],
+            [
+              -10.03,
+              -5.62
+            ],
+            [
+              -9.19,
+              -6.87
+            ],
+            [
+              -8.2,
+              -8.0
+            ],
+            [
+              -7.07,
+              -9.0
+            ],
+            [
+              -5.81,
+              -9.84
+            ],
+            [
+              -4.46,
+              -10.5
+            ],
+            [
+              -3.04,
+              -10.99
+            ],
+            [
+              -1.56,
+              -11.28
+            ],
+            [
+              -0.06,
+              -11.38
+            ],
+            [
+              1.45,
+              -11.28
+            ],
+            [
+              2.93,
+              -10.99
+            ],
+            [
+              4.35,
+              -10.5
+            ],
+            [
+              5.7,
+              -9.84
+            ],
+            [
+              6.95,
+              -9.0
+            ],
+            [
+              8.09,
+              -8.0
+            ],
+            [
+              9.08,
+              -6.87
+            ],
+            [
+              9.92,
+              -5.62
+            ],
+            [
+              10.58,
+              -4.27
+            ],
+            [
+              11.07,
+              -2.84
+            ],
+            [
+              11.36,
+              -1.37
+            ]
+          ],
+          "drawing": "GB-Plan4",
+          "ceilingHeight": 9,
+          "description": "Hovedsalen i rundbygget. Gulv ca. kote 23,2, galleri i plan 3."
+        },
+        {
+          "id": "storsalen-scene",
+          "name": "Storsalen – scene",
+          "category": "scene",
+          "outline": [
+            [
+              2.8,
+              26.4
+            ],
+            [
+              2.8,
+              25.99
+            ],
+            [
+              4.84,
+              25.98
+            ],
+            [
+              4.84,
+              25.48
+            ],
+            [
+              5.57,
+              25.48
+            ],
+            [
+              5.55,
+              22.03
+            ],
+            [
+              8.77,
+              22.02
+            ],
+            [
+              8.7,
+              17.44
+            ],
+            [
+              11.88,
+              17.38
+            ],
+            [
+              11.03,
+              10.36
+            ],
+            [
+              9.81,
+              10.36
+            ],
+            [
+              8.95,
+              11.14
+            ],
+            [
+              -3.83,
+              12.1
+            ],
+            [
+              -3.39,
+              19.58
+            ],
+            [
+              -1.4,
+              19.62
+            ],
+            [
+              -1.15,
+              23.7
+            ],
+            [
+              1.16,
+              23.69
+            ],
+            [
+              1.4,
+              26.4
+            ]
+          ],
+          "drawing": "GB-Plan4"
+        },
+        {
+          "id": "klubben",
+          "name": "Klubben",
+          "category": "scene",
+          "outline": [
+            [
+              -9.4,
+              14.4
+            ],
+            [
+              -9.4,
+              30.75
+            ],
+            [
+              -17.4,
+              30.75
+            ],
+            [
+              -17.4,
+              14.4
+            ]
+          ],
+          "drawing": "NB-plan-2"
+        },
+        {
+          "id": "klubben-scene",
+          "name": "Klubben – scene",
+          "category": "scene",
+          "outline": [
+            [
+              -12.7,
+              30.75
+            ],
+            [
+              -12.7,
+              37.5
+            ],
+            [
+              -17.4,
+              37.5
+            ],
+            [
+              -17.4,
+              30.75
+            ]
+          ],
+          "drawing": "NB-plan-2"
+        },
+        {
+          "id": "knaus",
+          "name": "Knaus",
+          "category": "bar",
+          "outline": [
+            [
+              12.05,
+              31.7
+            ],
+            [
+              12.05,
+              37.85
+            ],
+            [
+              -6.5,
+              37.85
+            ],
+            [
+              -6.5,
+              31.7
+            ]
+          ],
+          "drawing": "NB-plan-2"
+        },
+        {
+          "id": "selskapssiden",
+          "name": "Selskapssiden",
+          "category": "bar",
+          "outline": [
+            [
+              11.75,
+              8.4
+            ],
+            [
+              13.45,
+              23.85
+            ],
+            [
+              21.0,
+              23.85
+            ],
+            [
+              19.15,
+              8.4
+            ]
+          ],
+          "drawing": "NB-plan-2"
+        },
+        {
+          "id": "knausgangen",
+          "name": "Knausgangen",
+          "category": "foaje",
+          "outline": [
+            [
+              -9.24,
+              26.67
+            ],
+            [
+              13.24,
+              26.57
+            ],
+            [
+              13.58,
+              31.3
+            ],
+            [
+              -9.22,
+              31.4
+            ]
+          ],
+          "drawing": "GB-Plan4"
+        },
+        {
+          "id": "skala",
+          "name": "Skala",
+          "category": "scene",
+          "outline": [
+            [
+              7.09,
+              46.66
+            ],
+            [
+              7.09,
+              59.75
+            ],
+            [
+              -6.31,
+              59.75
+            ],
+            [
+              -6.31,
+              48.78
+            ],
+            [
+              -3.99,
+              48.78
+            ],
+            [
+              -3.99,
+              46.66
+            ]
+          ],
+          "drawing": "NB-plan-2",
+          "description": "Konsertsal i nybygget. Tegningen viser 176 sitteplasser (illustrert stoloppstilling, 11 rader à 16)."
+        },
+        {
+          "id": "skala-scene",
+          "name": "Skala – scene",
+          "category": "scene",
+          "outline": [
+            [
+              11.92,
+              48.55
+            ],
+            [
+              11.92,
+              59.75
+            ],
+            [
+              7.09,
+              59.75
+            ],
+            [
+              7.09,
+              48.55
+            ]
+          ],
+          "drawing": "NB-plan-2",
+          "raised": 0.8,
+          "description": "Scene 11 × 4,9 m, 0,8 m høy."
+        },
+        {
+          "id": "minglehallen",
+          "name": "Minglehallen (galleri)",
+          "category": "foaje",
+          "outline": [
+            [
+              -11.06,
+              46.66
+            ],
+            [
+              -9.3,
+              46.66
+            ],
+            [
+              -9.3,
+              49.83
+            ],
+            [
+              -7.44,
+              49.83
+            ],
+            [
+              -7.44,
+              48.07
+            ],
+            [
+              -6.65,
+              45.53
+            ],
+            [
+              12.35,
+              45.53
+            ],
+            [
+              12.35,
+              46.26
+            ],
+            [
+              14.33,
+              46.26
+            ],
+            [
+              14.49,
+              42.76
+            ],
+            [
+              -8.57,
+              42.48
+            ],
+            [
+              -8.85,
+              42.87
+            ],
+            [
+              -10.15,
+              42.87
+            ],
+            [
+              -10.32,
+              44.74
+            ],
+            [
+              -11.06,
+              44.74
+            ]
+          ],
+          "drawing": "NB-plan-2"
+        },
+        {
+          "id": "servering-d",
+          "name": "Servering D (dans)",
+          "category": "bar",
+          "outline": [
+            [
+              -9.02,
+              50.14
+            ],
+            [
+              -9.02,
+              65.03
+            ],
+            [
+              -16.71,
+              65.03
+            ],
+            [
+              -17.42,
+              64.32
+            ],
+            [
+              -17.42,
+              52.31
+            ],
+            [
+              -15.44,
+              52.31
+            ],
+            [
+              -14.73,
+              50.14
+            ]
+          ],
+          "drawing": "NB-plan-2"
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "name": "Plan 3",
+      "elevation": 9.1,
+      "nbElevation": 10.3,
+      "height": 4.0,
+      "rooms": []
+    },
+    {
+      "id": "4",
+      "name": "Plan 4",
+      "elevation": 13.1,
+      "nbElevation": 14.4,
+      "height": 2.4,
+      "rooms": []
+    }
+  ],
+  "spots": [
+    {
+      "id": "eks-storsalen-skjerm",
+      "name": "Eksempel: skjerm over scenen",
+      "type": "skjerm",
+      "roomId": "storsalen",
+      "position": [
+        2.344,
+        19.387
+      ],
+      "height": 4.6,
+      "mount": {
+        "width": 8.0,
+        "height": 4.5,
+        "yaw": 180
+      },
+      "description": "Eksempel – plassering, rekkevidde og pris fylles inn av salgsgruppa.",
+      "drawing": "GB-Plan4"
+    },
+    {
+      "id": "eks-storsalen-scenekant",
+      "name": "Eksempel: banner på scenekanten",
+      "type": "banner",
+      "roomId": "storsalen",
+      "position": [
+        0.344,
+        8.757
+      ],
+      "height": 0.55,
+      "mount": {
+        "width": 4.0,
+        "height": 0.7,
+        "yaw": 180
+      },
+      "description": "Eksempel – plassering, rekkevidde og pris fylles inn av salgsgruppa.",
+      "drawing": "GB-Plan4"
+    },
+    {
+      "id": "eks-storsalen-galleri",
+      "name": "Eksempel: banner på brystningen",
+      "type": "banner",
+      "roomId": "storsalen",
+      "position": [
+        8.44,
+        -0.46
+      ],
+      "height": 1.8,
+      "mount": {
+        "width": 3.6,
+        "height": 0.6,
+        "yaw": 270
+      },
+      "description": "Eksempel – plassering, rekkevidde og pris fylles inn av salgsgruppa.",
+      "drawing": "GB-Plan4"
+    },
+    {
+      "id": "eks-klubben-skjerm",
+      "name": "Eksempel: skjerm i Klubben",
+      "type": "skjerm",
+      "roomId": "klubben",
+      "position": [
+        -10.05,
+        22.71
+      ],
+      "height": 2.5,
+      "description": "Eksempel – plassering, rekkevidde og pris fylles inn av salgsgruppa.",
+      "drawing": "GB-Plan4"
+    },
+    {
+      "id": "eks-knausgangen-banner",
+      "name": "Eksempel: banner i Knausgangen",
+      "type": "banner",
+      "roomId": "knausgangen",
+      "position": [
+        2.09,
+        28.98
+      ],
+      "height": 2.5,
+      "description": "Eksempel – plassering, rekkevidde og pris fylles inn av salgsgruppa.",
+      "drawing": "GB-Plan4"
+    },
+    {
+      "id": "eks-minglehallen-stand",
+      "name": "Eksempel: stand i Minglehallen",
+      "type": "stand",
+      "roomId": "minglehallen",
+      "position": [
+        2.57,
+        42.72
+      ],
+      "height": 1.0,
+      "description": "Eksempel – plassering, rekkevidde og pris fylles inn av salgsgruppa.",
+      "drawing": "NB-plan-2"
+    },
+    {
+      "id": "eks-skala-navnerett",
+      "name": "Eksempel: navnerett Skala",
+      "type": "navnerett",
+      "roomId": "skala",
+      "position": [
+        -1.07,
+        51.73
+      ],
+      "height": 3.0,
+      "description": "Eksempel – plassering, rekkevidde og pris fylles inn av salgsgruppa.",
+      "drawing": "NB-plan-2"
+    },
+    {
+      "id": "eks-servering-produkt",
+      "name": "Eksempel: produktplassering i baren",
+      "type": "produkt",
+      "roomId": "servering-d",
+      "position": [
+        -14.25,
+        57.04
+      ],
+      "height": 1.2,
+      "description": "Eksempel – plassering, rekkevidde og pris fylles inn av salgsgruppa.",
+      "drawing": "NB-plan-2"
+    }
+  ],
+  "massing": [
+    {
+      "id": "gammelt-bygg",
+      "name": "Gammelt bygg",
+      "outline": [
+        [
+          23.67,
+          38.5
+        ],
+        [
+          18.89,
+          5.02
+        ],
+        [
+          14.18,
+          4.81
+        ],
+        [
+          14.29,
+          -1.63
+        ],
+        [
+          12.45,
+          -7.15
+        ],
+        [
+          8.76,
+          -11.26
+        ],
+        [
+          4.21,
+          -13.55
+        ],
+        [
+          4.02,
+          -15.32
+        ],
+        [
+          -6.17,
+          -14.55
+        ],
+        [
+          -6.17,
+          -12.87
+        ],
+        [
+          -9.6,
+          -10.63
+        ],
+        [
+          -12.62,
+          -6.86
+        ],
+        [
+          -11.9,
+          7.95
+        ],
+        [
+          -17.9,
+          7.95
+        ],
+        [
+          -17.86,
+          38.23
+        ]
+      ],
+      "base": -4.3,
+      "eave": 10.7,
+      "ridge": 13.2,
+      "roof": "hip",
+      "roofInset": 5,
+      "kilde": "Fotavtrykk fra GB plan 2. Gesims/møne lest av langsnittet (kote ca. 28,4 og 30,9). Hjørnet der glasstrappetårnet står (tidligere «NY TRAPP») er tatt ut: fløyen slutter med en gavlvegg bak tårnet."
+    },
+    {
+      "id": "rotunde",
+      "name": "Rundbygget",
+      "circle": {
+        "center": [
+          -0.06,
+          0.14
+        ],
+        "radius": 14.3
+      },
+      "base": -4.3,
+      "eave": 15.0,
+      "ridge": 19.0,
+      "roof": "cone",
+      "kilde": "Ytterradius fra GB-tegningene. Gesims ca. kote 32,7, kuppel ca. 5 m over (snitt)."
+    },
+    {
+      "id": "glasstarn",
+      "name": "Glasstrappetårnet",
+      "outline": [
+        [
+          -17.9,
+          -0.6
+        ],
+        [
+          -14.25,
+          -0.6
+        ],
+        [
+          -14.15,
+          2.0
+        ],
+        [
+          -13.55,
+          4.5
+        ],
+        [
+          -12.8,
+          6.3
+        ],
+        [
+          -11.9,
+          7.9
+        ],
+        [
+          -17.9,
+          7.95
+        ]
+      ],
+      "base": -1.6,
+      "eave": 9.4,
+      "roof": "flat",
+      "glass": true,
+      "kilde": "Glasstrappetårnet i hjørnet mellom rundbygget og fløyens gavl. Sørfasaden står i flukt med fløyens sørfasade (samme linje som i GB-tegningene), vestfasaden mot Elgeseter gate. Nordsiden følger rotundaveggen. Taket ligger godt under monogramvinduene på rotunden (bilder fra sørvest og sør)."
+    },
+    {
+      "id": "glassgarden",
+      "name": "Glassgården",
+      "outline": [
+        [
+          -16.4,
+          38.3
+        ],
+        [
+          22,
+          38.3
+        ],
+        [
+          22,
+          46.5
+        ],
+        [
+          -16.4,
+          46.5
+        ]
+      ],
+      "base": -4.3,
+      "eave": 10.2,
+      "roof": "flat",
+      "glass": true,
+      "kilde": "Foajeen (Minglehallen med vindeltrappa) mellom fløyen og nybygget, lest av NB plan 1: fra fløyens østvegg (z 38,3) til ca. 4 m inn under teglvolumet (z 46,5), og fra x −16,4 (sør, i flukt med glassfasaden under teglvolumet, etter bilde fra gata) til x 22 (nord). Over søyleetasjen bare fram til teglvolumet (z 42,5). Toppen litt under fløyens gesims (bilde fra sør)."
+    },
+    {
+      "id": "nybygg",
+      "name": "Nybygget",
+      "outline": [
+        [
+          20.92,
+          42.48
+        ],
+        [
+          21.61,
+          42.62
+        ],
+        [
+          22.19,
+          43.01
+        ],
+        [
+          22.58,
+          43.59
+        ],
+        [
+          22.72,
+          44.28
+        ],
+        [
+          22.72,
+          63.68
+        ],
+        [
+          22.58,
+          64.37
+        ],
+        [
+          22.19,
+          64.95
+        ],
+        [
+          21.61,
+          65.34
+        ],
+        [
+          20.92,
+          65.48
+        ],
+        [
+          -16.04,
+          65.48
+        ],
+        [
+          -16.73,
+          65.34
+        ],
+        [
+          -17.31,
+          64.95
+        ],
+        [
+          -17.7,
+          64.37
+        ],
+        [
+          -17.84,
+          63.68
+        ],
+        [
+          -17.84,
+          44.28
+        ],
+        [
+          -17.7,
+          43.59
+        ],
+        [
+          -17.31,
+          43.01
+        ],
+        [
+          -16.73,
+          42.62
+        ],
+        [
+          -16.04,
+          42.48
+        ]
+      ],
+      "base": -5.2,
+      "eave": 14.4,
+      "roof": "flat",
+      "kilde": "Omriss fra NB plan 4 (akse B–F, 1–11). Perforert teglfasade, inntrukket glassfasade på søyler (bilder). Nivåer fra langsnittet: laveste kjeller ca. −5,2, søyleetasjen (plan 1) ca. +2,0, teglvolumet fra ca. +6,0, tak ca. +14,4."
+    },
+    {
+      "id": "nybygg-tekn",
+      "name": "Teknisk rom",
+      "outline": [
+        [
+          -8.77,
+          44.91
+        ],
+        [
+          14.27,
+          44.91
+        ],
+        [
+          14.27,
+          63.67
+        ],
+        [
+          -8.77,
+          63.67
+        ]
+      ],
+      "base": 14.4,
+      "eave": 18.7,
+      "roof": "flat",
+      "kilde": "Rødt volum på taket (bilder). Toppen ca. +18,7 etter langsnittet."
+    }
+  ]
+}
