@@ -501,6 +501,16 @@ export function buildDodensDal() {
     ],
     stage: { x: sx0, y: 1.6, halfZ: sz },
     rigY: eave + 1.1, // trussen over scenen
+    // seks rader langs hele salen, hengt rett under sperrene (som på bildet fra teltet)
+    rows: {
+      x0: x0 + 6,
+      x1: 27,
+      lines: [-16, -10, -4, 4, 10, 16].map((z) => {
+        const pitch = Math.atan2(ridge - eave, (z1 - z0) / 2);
+        const rafterBottom = (eave + ridge) / 2 - 0.75 - 0.45 * Math.cos(pitch) - Math.tan(pitch) * (Math.abs(z) - (z1 - z0) / 4);
+        return [z, rafterBottom - 0.7] as [number, number];
+      }),
+    },
     leds,
     max: 6400,
   });

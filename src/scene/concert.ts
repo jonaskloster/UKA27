@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { beamGeometry, beamMaterial } from './beams';
+import { beamGeometry, beamMaterial, instancedBeamMaterial } from './beams';
 import visualUrl from '../assets/led-visual.png';
 
 /*
@@ -49,6 +49,8 @@ export interface ConcertSite {
   stage: { x: number; y: number; halfZ: number };
   /** Høyden på trussen over scenen (moving heads, blindere, strober og lasere). */
   rigY: number;
+  /** Lysradene i taket over publikum: fra x0 (bakerst) til x1 (ved scenen), og hver rads z og høyde. */
+  rows: { x0: number; x1: number; lines: [z: number, y: number][] };
   /** LED-materialene (veggen og sideskjermene) som får konsertvisuals. */
   leds: THREE.MeshStandardMaterial[];
   max: number;
@@ -295,6 +297,47 @@ export function buildConcert(site: ConcertSite) {
   [-8, -4, 0, 4, 8].forEach((z, k) => addLaser(trussX - 0.3, trussY - 0.1, z, k, false));
   [-5.5, 5.5].forEach((z, k) => addLaser(stage.x + 0.5, stage.y + 0.25, z, k + 5, true));
   const LASER_COLS = ['#4fd0ff', '#ffffff', '#3bff6a', '#7a5bff'].map((c) => new THREE.Color(c));
+
+  // ---------- seks lysrader i taket over publikum (som på bildet fra teltet) ----------
+  // Én truss per rad langs hele salen, med lamper hver 2,5. meter som lyser ned i røyken. Strålene, linsene
+  // og lampehusene er hver sin InstancedMesh, så hele taket er noen få tegnekall.
+  const SPACING = 2.5;
+  const rowFix: { x: number; y: number; z: number; row: number; k: number }[] = [];
+  site.rows.lines.forEach(([z, y], row) => {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(site.rows.x1 - site.rows.x0 + 1, 0.35, 0.35), black);
+    t.position.set((site.rows.x0 + site.rows.x1) / 2, y + 0.35, z);
+    G.add(t);
+    // k = 0 nærmest scenen, så jakter går fra scenen og bakover
+    for (let x = site.rows.x1, k = 0; x >= site.rows.x0; x -= SPACING, k++) rowFix.push({ x, y, z, row, k });
+  });
+  const ROW_LEN = Math.max(...rowFix.map((f) => f.k)) + 1;
+  const rowBeams = new THREE.InstancedMesh(beamGeometry(16, 0.07, 0.7, 16), instancedBeamMaterial(2.4, 0.9), rowFix.length);
+  const rowLens = new THREE.InstancedMesh(new THREE.CircleGeometry(0.16, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), rowFix.length);
+  const rowBody = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.17, 0.4, 10), black, rowFix.length);
+  {
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI); // strålen peker ned
+    const qLens = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+    const one = new THREE.Vector3(1, 1, 1);
+    rowFix.forEach((f, i) => {
+      rowBody.setMatrixAt(i, m4.makeTranslation(f.x, f.y, f.z));
+      rowLens.setMatrixAt(i, m4.compose(new THREE.Vector3(f.x, f.y - 0.21, f.z), qLens, one));
+      rowBeams.setMatrixAt(i, m4.compose(new THREE.Vector3(f.x, f.y - 0.22, f.z), q, one));
+      rowBeams.setColorAt(i, new THREE.Color(0, 0, 0));
+      rowLens.setColorAt(i, new THREE.Color(0, 0, 0));
+    });
+    for (const im of [rowBeams, rowLens, rowBody]) {
+      im.frustumCulled = false;
+      im.raycast = () => {};
+      G.add(im);
+    }
+  }
+  const rq = new THREE.Quaternion();
+  const re = new THREE.Euler();
+  const rm = new THREE.Matrix4();
+  const rp = new THREE.Vector3();
+  const rOne = new THREE.Vector3(1, 1, 1);
+  const rc = new THREE.Color();
   const lq = new THREE.Quaternion();
   const le = new THREE.Euler();
 
@@ -496,6 +539,7 @@ export function buildConcert(site: ConcertSite) {
   let current: Drive | null = null;
   let prevDemo = 0;
   let laserMix = 0; // 0 = vanlig lys, 1 = bare lasere
+  let rowMix = 0; // lysradene i taket: 0 = av, 1 = på
   let blindHit = 0;
   let lastBar = -1;
   const demo = (t: number): Drive => {
@@ -518,6 +562,7 @@ export function buildConcert(site: ConcertSite) {
       // ny start: ingen tid igjen fra forrige gang (eller fra oppvarmingen)
       lastT = 0;
       laserMix = 0;
+      rowMix = 0;
       blindHit = 0;
       prevDemo = 0;
       for (const s of saved) {
@@ -646,6 +691,34 @@ export function buildConcert(site: ConcertSite) {
           lq.setFromEuler(le);
           m.quaternion.copy(lq);
         });
+      }
+      // lysradene i taket: bare i hver tredje del (toner inn og ut), og svakere enn lyset fra scenen, så de
+      // ikke konkurrerer med moving heads. Puls på slaget, jakt fra scenen og bakover, annenhver rad, eller bølge.
+      {
+        const rowTarget = (sec + cutShift) % 3 === 1 ? 1 : 0;
+        rowMix += (rowTarget - rowMix) * (1 - Math.exp(-dt * (rowTarget ? 2 : 3)));
+        const mode = (sec + cutShift + 2) % 4;
+        const tiltWave = mode === 3;
+        rowFix.forEach((f, i) => {
+          let v: number;
+          if (drop) v = Math.floor(beat * 4) % 2 ? 1.6 : 0.05;
+          else if (mode === 0) v = 0.25 + 0.9 * kick;
+          else if (mode === 1) v = 0.12 + 1.1 * Math.max(0, 1 - Math.abs(((beat * 4) % ROW_LEN) - f.k) * 0.35);
+          else if (mode === 2) v = (Math.floor(beat) + f.row) % 2 ? 0.2 + 0.9 * kick : 0.08;
+          else v = 0.35 + 0.6 * (0.5 + 0.5 * Math.sin(beat * Math.PI * 0.5 - f.k * 0.35));
+          v *= lit * (0.45 + 0.55 * d.level) * 0.45 * rowMix;
+          rc.copy(drop ? colW : f.row % 2 && mode !== 0 ? col2 : col).multiplyScalar(v);
+          rowBeams.setColorAt(i, rc);
+          rowLens.setColorAt(i, rc.multiplyScalar(2.5));
+          // strålene peker rett ned, eller vipper i en bølge mot scenen og tilbake
+          const tilt = tiltWave ? 0.35 * Math.sin(beat * Math.PI * 0.5 - f.k * 0.3) : 0;
+          re.set(Math.PI, 0, tilt);
+          rq.setFromEuler(re);
+          rowBeams.setMatrixAt(i, rm.compose(rp.set(f.x, f.y - 0.22, f.z), rq, rOne));
+        });
+        rowBeams.instanceColor!.needsUpdate = true;
+        rowLens.instanceColor!.needsUpdate = true;
+        rowBeams.instanceMatrix.needsUpdate = true;
       }
       // røyken driver sakte
       smokeMat.color.copy(col).lerp(WHITE, 0.55).lerp(LASER_COLS[0], laserMix * 0.5);

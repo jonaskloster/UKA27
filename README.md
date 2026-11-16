@@ -92,7 +92,8 @@ npm run dev
   fargebytte og strobe på droppene, røyk, og visuals som veksler mellom bildet, UKA 27 og et spektrum.
   Lysriggen: moving heads på truss og scenekant (seks bevegelsesmønstre og av/på-jakt), blindere som
   smeller på 1-slaget i kraftige partier, strobe-lister i 1/16-deler på droppene, LED-bars som jager på
-  scenen, og lasere (vifter, tunnel og skann) i egne laserpartier der alt annet lys er av.
+  scenen, seks lysrader i taket over publikum (ca. 150 lamper som pulserer, jager fra scenen og bakover eller
+  bølger, tegnet instansiert), og lasere (vifter, tunnel og skann) i egne laserpartier der alt annet lys er av.
   Tre kameravinkler (fra publikum, fra scenen og oversikt), en knapp for pyro, og **Cinematic**
   (`src/scene/cinematic.ts`): kameraet klipper mellom 16 vinkler på takten som på en konsertsending (2–4
   takter per klipp med sakte kjøring og eget objektiv: vidvinkel ved frontgjerdet og bak artisten, tele fra
