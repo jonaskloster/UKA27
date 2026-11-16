@@ -14,6 +14,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildStreets } from './scene/streets';
 import { Aftermovie } from './scene/aftermovie';
 import { createCinematic } from './scene/cinematic';
+import { createTour } from './scene/tour';
 import { buildSigns } from './scene/signs';
 import { buildSkybeams } from './scene/skybeams';
 import { terrainHeight } from './scene/terrain';
@@ -384,6 +385,7 @@ function setCinematic(on: boolean) {
   ui.setCinematic(on);
 }
 renderer.domElement.addEventListener('pointerdown', () => {
+  if (tourOn) stopTour();
   if (cineOn) setCinematic(false);
 });
 function concertView(i: number) {
@@ -434,11 +436,58 @@ function stopMovie() {
   ui.setMovie(movie.loaded ? 'paused' : 'none');
 }
 
-function setConcert(on: boolean) {
+// --- Omvisning: tittel, rundt Samfundet, drone til Dødens dal og inn i teltet på droppet (se tour.ts) ---
+const tour = createTour({ center: bldCenter.clone().setY(bldCenter.y * 0.5 + 6), radius: Math.max(70, bldSize * 0.75), dal: dalToWorld });
+let tourOn = false;
+/** Første kraftige dropp i aftermovien etter tittelen og flyturen (inngangen i teltet treffer det). */
+const TOUR_DROP = 25.59;
+async function startTour() {
+  if (tourOn) return;
+  setCinematic(false);
+  dropFocus();
+  if (cutHeight !== null) setCut(null);
+  if (mode !== 'ute') setMode('ute');
+  setPlace('dodensdal');
+  setConcert(true, false);
+  if (!concertOn) return;
+  tourOn = true;
+  fly.active = false;
+  controls.enabled = false;
+  ui.setTour(true);
+  ui.setTourFrame({ black: 1, title: false, lower: false });
+  // aftermovien fra start: dempet og langt unna nå, for fullt inne i teltet
+  if (!movie.loaded) {
+    const ok = await fetch('/aftermovie.mp4', { method: 'HEAD' })
+      .then((r) => r.ok && (r.headers.get('content-type') ?? '').startsWith('video'))
+      .catch(() => false);
+    if (ok) movie.load('/aftermovie.mp4');
+  }
+  const drop = movie.cues?.drops.find((d) => d > 20) ?? TOUR_DROP;
+  tour.start(drop, camera);
+  if (!tourOn || !movie.loaded) return;
+  movie.video.currentTime = 0;
+  movieOn = true;
+  dal.concert.setScreen(movie.texture);
+  await movie.play().catch(() => {});
+  ui.setMovie(movie.playing ? 'playing' : 'paused');
+}
+function stopTour() {
+  if (!tourOn) return;
+  tourOn = false;
+  tour.stop(camera);
+  controls.enabled = !cineOn;
+  ui.setTour(false);
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && tourOn) stopTour();
+});
+
+function setConcert(on: boolean, view = true) {
   on = on && place === 'dodensdal' && mode === 'ute';
   if (on === concertOn) return;
   concertOn = on;
   if (!on) {
+    stopTour();
     stopMovie();
     setCinematic(false);
   }
@@ -446,7 +495,7 @@ function setConcert(on: boolean) {
   if (on) {
     dropFocus();
     setLook(true);
-    concertView(1);
+    if (view) concertView(1);
   } else applyLook();
   ui.setConcert(place === 'dodensdal', concertOn);
 }
@@ -856,6 +905,7 @@ const ui = createUI({
   },
   onPyro: (down) => dal.concert.pyroHold(down),
   onCinematic: () => setCinematic(!cineOn),
+  onTour: () => (tourOn ? stopTour() : void startTour()),
   onCineStep: (dir) => {
     if (!cineOn) setCinematic(true);
     cine.step(dir, dal.concert.drive?.beat ?? 0);
@@ -1107,8 +1157,23 @@ renderer.setAnimationLoop(() => {
   sky.update(dt, clock.elapsedTime);
   if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
   const cd = dal.concert.drive;
+  if (tourOn) {
+    const f = tour.update(dt, movieOn && movie.playing ? movie.video.currentTime : null, camera, controls.target);
+    ui.setTourFrame(f);
+    if (f.drop) {
+      // inn i teltet på droppet: pyro, CO2 og blindere
+      dal.concert.fire('pyro');
+      dal.concert.fire('co2');
+    }
+    if (f.done) {
+      // cinematic tar over, i fullskjerm (panelet ligger bak «Meny»-knappen)
+      stopTour();
+      ui.collapse(true);
+      setCinematic(true);
+    }
+  }
   if (cineOn && cd) cine.update(cd, clock.elapsedTime, camera, controls.target);
-  ui.setCineFrame(cineOn, cineOn && cine.heli, clock.elapsedTime + 21 * 3600);
+  ui.setCineFrame(cineOn || tourOn, cineOn && cine.heli, clock.elapsedTime + 21 * 3600);
   // lyden fra aftermovien: klar inne i teltet, dempet og svakere utenfor
   if (movieOn) {
     const lp = worldToDal(camera.position, tmpLocal);
@@ -1123,7 +1188,7 @@ renderer.setAnimationLoop(() => {
     hoverVenue.hlFill.opacity = 0.1 + 0.12 * pulse;
   }
 
-  if (!cineOn) controls.update();
+  if (!cineOn && !tourOn) controls.update();
   // tåka følger hvor langt ut kameraet er, så kanten av kartet alltid forsvinner, men nærbildet er klart
   if (scene.fog instanceof THREE.Fog && mode === 'ute') {
     const dist = camera.position.distanceTo(controls.target);
@@ -1142,4 +1207,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Feilsøking i dev: window.__samf
-if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, setCinematic, cine } });
+if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, setCinematic, cine, tour, startTour, stopTour } });

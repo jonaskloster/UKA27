@@ -146,6 +146,12 @@ npm run dev
   farge: rødt og lilla). Samfundet har «Utsiden» og «Inne i Storsalen», lokalene, kamera og snitt under
   «Avansert». Dødens dal har fakta om teltet, konserten (start/stopp, aftermovie, cinematic, pyro) og
   kameravinkler. Dag/kveld nederst, og panelet kan skjules (‹) for presentasjon og hentes fram med «Meny».
+- **Omvisning** (`src/scene/tour.ts`, knappen under stedskortene): svart bilde som toner opp med tittelen
+  «Studentersamfundet», kameraet sirkler rundt bygget, tar av som en drone over taket og flyr i full fart
+  til Dødens dal, under lysslyngene på plassen og inn gjennom den midterste porten. Aftermovien går fra
+  start (dempet langt unna, høyere og klarere jo nærmere), og tidslinjen følger videoens tid, så dronen
+  kommer inn i teltet akkurat på et dropp (ca. 25,6 s), med pyro, CO2 og blindere. Deretter tar cinematic
+  over i fullskjerm. Klikk i bildet eller Esc avbryter.
   Etasjeplan-visningen er tatt ut av panelet (koden ligger igjen, men vises ikke).
 
 ### Storsalen – kilder og forbehold
@@ -178,6 +184,7 @@ de andre rommene er tomme etasjeskillere til de blir modellert.
 | `src/scene/look.ts`, `signs.ts` | Lys/miljø og monterte logo-flater |
 | `src/scene/skybeams.ts` | To skybeams på taket som lyser opp himmelen om kvelden |
 | `src/scene/concert.ts`, `aftermovie.ts`, `musicScan.ts`, `cinematic.ts`, `beams.ts` | Konsertmodus og aftermovie i Dødens dal; felles stråle-materiale (også skybeams) |
+| `src/scene/tour.ts` | Omvisningen: tittel, sirkel rundt Samfundet, drone inn i teltet på droppet |
 | `src/scene/lineArray.ts` | Line arrays (kasser i J-kurve under bumper, i kjettinger), brukt i Dødens dal og Storsalen |
 | `src/scene/extrude.ts` | Etasjeplan-visningen: gulvplater og lave vegger fra romplanene |
 | `src/ui/panel.ts` | Etasjevalg, eksplodert visning, infopanel |

@@ -56,6 +56,8 @@ interface UIOptions {
   /** Pyroknappen trykkes ned (true) eller slippes (false). */
   onPyro(down: boolean): void;
   onCinematic(): void;
+  /** Omvisningen: fra Samfundet med drone inn i Dødens dal. */
+  onTour(): void;
   /** Bla mellom klippene i cinematic: −1 forrige, +1 neste. */
   onCineStep(dir: number): void;
   stations: string[];
@@ -96,6 +98,7 @@ export function createUI(opts: UIOptions) {
         <b>Dødens dal</b><span>Konserttelt · 6&nbsp;400 plasser</span>
       </button>
     </nav>
+    <button class="tour-btn" data-tour><b>▶ Omvisning</b><span>Fra Samfundet med drone inn i konserten · 30 s</span></button>
 
     <section data-place-panel="samfundet">
       <div class="modes" role="tablist">
@@ -217,6 +220,18 @@ export function createUI(opts: UIOptions) {
     b.onpointercancel = up;
   }
   side.querySelector<HTMLButtonElement>('[data-cine]')!.onclick = () => opts.onCinematic();
+  side.querySelector<HTMLButtonElement>('[data-tour]')!.onclick = () => opts.onTour();
+  // omvisningen: svart åpning, tittel og navneskilt nederst (over kinoformatet)
+  const tourEl = document.createElement('div');
+  tourEl.className = 'tour hidden';
+  tourEl.innerHTML = `
+    <div class="tour-black"></div>
+    <div class="tour-title"><small>UKA-27</small><h2>Studentersamfundet</h2><p>i Trondhjem</p></div>
+    <div class="tour-lower"><b>Dødens dal</b><span>UKAs konserttelt · 6&nbsp;400 plasser</span></div>
+    <p class="tour-skip">Klikk eller trykk Esc for å ta over kameraet</p>`;
+  document.body.appendChild(tourEl);
+  const tourBlack = tourEl.querySelector<HTMLElement>('.tour-black')!;
+  let tourBlackNow = -1;
   side.querySelectorAll<HTMLButtonElement>('[data-cstep]').forEach((b) => (b.onclick = () => opts.onCineStep(Number(b.dataset.cstep))));
   // cinematic: kinoformat (svarte striper oppe og nede) og «LIVE»-merking i helikopterklippene
   const cineFrame = document.createElement('div');
@@ -296,6 +311,20 @@ export function createUI(opts: UIOptions) {
         const sec = Math.floor(t);
         tc.textContent = `  ${String(Math.floor(sec / 3600) % 24).padStart(2, '0')}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
       }
+    },
+    /** Skjuler panelet (bak «Meny»-knappen) eller viser det igjen. */
+    collapse,
+    /** Omvisningen pågår: panelet skjules og overlegget vises. */
+    setTour(on: boolean) {
+      tourEl.classList.toggle('hidden', !on);
+      document.body.classList.toggle('touring', on);
+      if (!on) tourEl.classList.remove('show-title', 'show-lower');
+    },
+    setTourFrame(f: { black: number; title: boolean; lower: boolean }) {
+      const b = Math.round(f.black * 100) / 100;
+      if (b !== tourBlackNow) tourBlack.style.opacity = String((tourBlackNow = b));
+      tourEl.classList.toggle('show-title', f.title);
+      tourEl.classList.toggle('show-lower', f.lower);
     },
     /** Cinematic-knappens tilstand. */
     setCinematic(on: boolean) {
