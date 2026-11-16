@@ -100,7 +100,7 @@ npm run dev
   (`src/scene/cinematic.ts`): kameraet klipper mellom 16 vinkler på takten som på en konsertsending (2–4
   takter per klipp med sakte kjøring og eget objektiv: vidvinkel ved frontgjerdet og bak artisten, tele fra
   miksebua og på trussen, kran over publikum mot scenen, og to helikopterbaner som sirkler rundt teltet
-  utenfra). Rett til pyroen når den fyres og til laservinkler i laserpartiene.
+  utenfra). Rett til laservinkler i laserpartiene (pyroknappen bytter ikke vinkel).
   Avbrytes når man drar i bildet. ◀ ▶ i panelet blar mellom klippene. Cinematic vises i kinoformat, og
   helikopterklippene (langt unna og høyt oppe, med langt tele) har vignett og «LIVE»-merking. To vinkler
   med aftermovie-preg: kameraet sirkler i publikum og ruller sakte, eller snurrer rett over publikum.

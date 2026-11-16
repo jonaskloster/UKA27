@@ -564,7 +564,6 @@ export function buildConcert(site: ConcertSite) {
   let holdT = 0;
   let nextAlt = 0;
   let altOdd = false;
-  let pyroNow = false;
   const FIRE = new THREE.Color('#ff7a1a');
   const FIRE_TMP = new THREE.Color();
 
@@ -715,14 +714,12 @@ export function buildConcert(site: ConcertSite) {
       if (what === 'co2') fireCo2();
       else {
         fireFlames(() => true);
-        pyroNow = true;
       }
     },
     /** Pyroknappen: trykket ned fyrer alle; holdes den inne, fyrer annenhver til den slippes. */
     pyroHold(down: boolean) {
       if (down && !holdDown) {
         fireFlames(() => true, ALT);
-        pyroNow = true;
         holdT = 0;
         nextAlt = ALT;
         altOdd = false;
@@ -753,8 +750,7 @@ export function buildConcert(site: ConcertSite) {
           nextAlt += ALT;
         }
       }
-      current = { ...d, pyro: pyroNow }; // cinematic klipper til pyroen når knappen trykkes
-      pyroNow = false;
+      current = { ...d, pyro: false }; // pyroknappen skal ikke bytte kameravinkel i cinematic
       const pyroGlow = updateJets(dt, t);
       laserMix += ((d.laser ? 1 : 0) - laserMix) * (1 - Math.exp(-dt * 14));
       const lit = 1 - laserMix; // alt annet lys skrus av mens laserne går
