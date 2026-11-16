@@ -60,76 +60,23 @@ function rng(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-/*
- * Publikumsfigurene: to bein (bukser), overkropp (klær), hals, hode med hår, armer med hender, og noen med
- * mobil. Hver del har en type i attributtet `aPart` (0 klær, 1 hud, 2 hår, 3 bukser, 4 mobilskjerm,
- * 5 mobil), og fargen per del velges i skyggeleggeren (klær fra instansfargen, hud, hår og bukser fra en
- * tilfeldig verdi per person). Fire positurer: armene ned, begge armene i været, én arm i været, og filmer
- * med mobilen. Fronten er +z.
- */
-type Pose = 'ned' | 'begge' | 'en' | 'mobil';
-function figure(pose: Pose) {
+function figure(handsUp: boolean) {
   const parts: THREE.BufferGeometry[] = [];
-  const add = (g: THREE.BufferGeometry, part: number) => {
-    const ng = g.index ? g.toNonIndexed() : g;
-    ng.deleteAttribute('uv');
-    ng.setAttribute('aPart', new THREE.Float32BufferAttribute(new Array(ng.attributes.position.count).fill(part), 1));
-    parts.push(ng);
-  };
-  const Y = new THREE.Vector3(0, 1, 0);
-  const limb = (a: THREE.Vector3, b: THREE.Vector3, r: number, part: number) => {
-    const d = b.clone().sub(a);
-    const g = new THREE.CylinderGeometry(r * 0.9, r, d.length(), 5, 1, true);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.clone().normalize()));
-    g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-    add(g, part);
-  };
-  const ball = (p: THREE.Vector3, r: number, part: number, w = 5, h = 3) => {
-    const g = new THREE.SphereGeometry(r, w, h);
-    g.translate(p.x, p.y, p.z);
-    add(g, part);
-  };
-  // bein og overkropp
-  for (const sx of [-1, 1]) limb(new THREE.Vector3(sx * 0.09, 0.02, 0), new THREE.Vector3(sx * 0.1, 0.86, 0), 0.075, 3);
-  const torso = new THREE.CylinderGeometry(0.2, 0.16, 0.6, 7);
-  torso.scale(1, 1, 0.62);
-  torso.translate(0, 1.14, 0);
-  add(torso, 0);
-  limb(new THREE.Vector3(0, 1.42, 0), new THREE.Vector3(0, 1.52, 0), 0.05, 1); // hals
-  const head = new THREE.SphereGeometry(0.1, 7, 5);
-  head.scale(0.92, 1.05, 1.05);
-  head.translate(0, 1.61, 0);
-  add(head, 1);
-  // håret dekker toppen og bakhodet (publikum sees mest bakfra)
-  const hair = new THREE.SphereGeometry(0.108, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  hair.rotateX(-0.45);
-  hair.translate(0, 1.62, -0.018);
-  add(hair, 2);
-  // armer: fra skuldrene til hendene
-  const sh = (sx: number) => new THREE.Vector3(sx * 0.21, 1.38, 0);
-  const hands: [THREE.Vector3, THREE.Vector3] =
-    pose === 'begge'
-      ? [new THREE.Vector3(-0.34, 2.02, 0.1), new THREE.Vector3(0.34, 2.02, 0.1)]
-      : pose === 'en'
-        ? [new THREE.Vector3(-0.25, 0.8, 0.04), new THREE.Vector3(0.24, 2.06, 0.12)]
-        : pose === 'mobil'
-          ? [new THREE.Vector3(-0.25, 0.8, 0.04), new THREE.Vector3(0.12, 1.78, 0.38)]
-          : [new THREE.Vector3(-0.25, 0.8, 0.04), new THREE.Vector3(0.25, 0.8, 0.04)];
-  hands.forEach((h, i) => {
-    limb(sh(i ? 1 : -1), h, 0.045, 0);
-    ball(h, 0.05, 1, 4, 2);
-  });
-  if (pose === 'mobil') {
-    // mobil i hånda, skjermen mot personen (lyser bakover i salen)
-    const body = new THREE.BoxGeometry(0.06, 0.12, 0.01);
-    body.translate(0.12, 1.86, 0.4);
-    add(body, 5);
-    const screen = new THREE.PlaneGeometry(0.052, 0.106);
-    screen.rotateY(Math.PI);
-    screen.translate(0.12, 1.86, 0.393);
-    add(screen, 4);
-  }
-  return mergeGeometries(parts)!;
+  const legs = new THREE.CylinderGeometry(0.16, 0.13, 0.85, 6);
+  legs.translate(0, 0.425, 0);
+  const torso = new THREE.CylinderGeometry(0.2, 0.17, 0.6, 6);
+  torso.translate(0, 1.15, 0);
+  const head = new THREE.SphereGeometry(0.11, 6, 4);
+  head.translate(0, 1.58, 0);
+  parts.push(legs, torso, head);
+  if (handsUp)
+    for (const s of [-1, 1]) {
+      const a = new THREE.CylinderGeometry(0.04, 0.04, 0.62, 4);
+      a.rotateZ(-s * 0.35);
+      a.translate(s * 0.3, 1.7, 0);
+      parts.push(a);
+    }
+  return mergeGeometries(parts.map((p) => p.toNonIndexed()))!;
 }
 
 function smokeTexture() {
@@ -177,73 +124,39 @@ export function buildConcert(site: ConcertSite) {
   crowdMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, crowdU);
     sh.vertexShader =
-      'uniform float uBeat;\nuniform float uAmp;\nattribute float aPart;\nvarying float vFront;\nvarying vec3 vPartCol;\nvarying float vScreen;\n' +
+      'uniform float uBeat;\nuniform float uAmp;\nvarying float vFront;\n' +
       sh.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-        vPartCol = vec3(1.0);
-        vScreen = 0.0;
-        vFront = 0.0;
         #ifdef USE_INSTANCING
           vec2 ip = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
           float h = fract(sin(dot(ip, vec2(12.9898, 78.233))) * 43758.5453);
-          float h2 = fract(h * 7.13);
-          float h3 = fract(h * 13.7);
-          // hopper i takt (hver med sin egen fase), vugger litt fra side til side
           float j = max(0.0, sin(uBeat + h * 1.4));
           transformed.y += uAmp * j * j * (0.5 + 0.7 * h);
-          transformed.x += sin(uBeat * 0.5 + h * 6.28) * 0.05 * (position.y / 1.7);
-          // armene i været pumper og vifter i takt
-          if (abs(position.x) > 0.14 && position.y > 1.42) {
-            float k = position.y - 1.42;
-            transformed.y += max(0.0, sin(uBeat + h * 2.0)) * 0.16 * k * (0.5 + uAmp * 3.0);
-            transformed.x += sin(uBeat * 0.5 + h * 4.0) * 0.22 * k;
-          }
           vFront = smoothstep(-36.0, 30.0, ip.x);
-          vec3 top = vec3(1.0);
-          #ifdef USE_INSTANCING_COLOR
-            top = instanceColor;
-          #endif
-          vec3 skin = mix(vec3(0.92, 0.74, 0.6), vec3(0.36, 0.23, 0.15), h2 * h2);
-          vec3 hair = h3 < 0.55 ? vec3(0.07, 0.05, 0.04) : h3 < 0.8 ? vec3(0.35, 0.22, 0.12) : vec3(0.75, 0.6, 0.38);
-          vec3 pants = h3 < 0.5 ? vec3(0.09, 0.11, 0.17) : h3 < 0.8 ? vec3(0.05, 0.05, 0.06) : vec3(0.28, 0.26, 0.24);
-          vPartCol = aPart < 0.5 ? top : aPart < 1.5 ? skin : aPart < 2.5 ? hair : aPart < 3.5 ? pants : aPart < 4.5 ? vec3(0.08) : vec3(0.04);
-          vScreen = aPart > 3.5 && aPart < 4.5 ? 1.0 : 0.0;
+        #else
+          vFront = 0.0;
         #endif`,
       );
     sh.fragmentShader =
-      'uniform vec3 uSpill;\nvarying float vFront;\nvarying vec3 vPartCol;\nvarying float vScreen;\n' +
-      sh.fragmentShader
-        .replace('#include <color_fragment>', 'diffuseColor.rgb *= vPartCol;')
-        .replace(
-          '#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSpill * (0.2 + 0.8 * vFront * vFront);\ntotalEmissiveRadiance += vScreen * vec3(0.55, 0.68, 0.95) * 0.9;',
-        );
+      'uniform vec3 uSpill;\nvarying float vFront;\n' +
+      sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSpill * (0.2 + 0.8 * vFront * vFront);');
   };
-  crowdMat.customProgramCacheKey = () => 'konsert-publikum-2';
+  crowdMat.customProgramCacheKey = () => 'konsert-publikum';
   {
-    // positurer: flest med armene ned, noen med armene i været, og noen som filmer
-    const poses: [Pose, number][] = [
-      ['ned', 0.54],
-      ['begge', 0.17],
-      ['en', 0.22],
-      ['mobil', 0.07],
-    ];
-    const pick = () => {
-      let r = R();
-      for (const [p, w] of poses) if ((r -= w) <= 0) return p;
-      return 'ned' as Pose;
-    };
-    const byPose = new Map<Pose, [number, number][]>(poses.map(([p]) => [p, []]));
-    for (const sp of spots) byPose.get(pick())!.push(sp);
+    const raised = spots.map(() => R() < 0.18);
+    const up = spots.filter((_, k) => raised[k]);
+    const down = spots.filter((_, k) => !raised[k]);
     const o = new THREE.Object3D();
     const col = new THREE.Color();
-    for (const [pose, list] of byPose) {
-      if (!list.length) continue;
-      const im = new THREE.InstancedMesh(figure(pose), crowdMat, list.length);
+    for (const [list, geo] of [
+      [down, figure(false)],
+      [up, figure(true)],
+    ] as const) {
+      const im = new THREE.InstancedMesh(geo, crowdMat, list.length);
       list.forEach(([x, z], k) => {
         o.position.set(x, 0.03, z);
-        o.rotation.set(0, Math.PI / 2 + (R() - 0.5) * 0.8, 0); // ansiktet mot scenen (+x)
+        o.rotation.set(0, -Math.PI / 2 + (R() - 0.5) * 0.9, 0);
         const sxz = 0.92 + R() * 0.16;
         o.scale.set(sxz, 0.9 + R() * 0.18, sxz);
         o.updateMatrix();

@@ -87,9 +87,8 @@ npm run dev
   midt på brede svarte draperier, line arrays (åtte kasser i J-kurve under bumper, i kjettinger fra taket)
   mellom LED-veggen og sideskjermene, bass, frontgjerde, miksebu, to barer og rullestolpodium. Skjermene viser visuals
   (`src/assets/led-visual.png`) som punktmatrise (`ledImageMaterial` i `led.ts`).
-  **Konsertmodus** (`src/scene/concert.ts`): fullt telt med ca. 6000 figurer (bein, overkropp, hode med
-  hår, armer; armene ned, i været, én knyttneve opp eller filmer med mobil, med klær, hud og hår i ulike
-  farger) som hopper, vugger og pumper med armene i takt (128 slag i minuttet), moving heads på truss og scenekant som sveiper i mønstre med
+  **Konsertmodus** (`src/scene/concert.ts`): fullt telt med ca. 6000 figurer
+  som hopper i takt (128 slag i minuttet), moving heads på truss og scenekant som sveiper i mønstre med
   fargebytte og strobe på droppene, røyk, og visuals som veksler mellom bildet, UKA 27 og et spektrum.
   Lysriggen: moving heads på truss og scenekant (seks bevegelsesmønstre og av/på-jakt), blindere som
   smeller på 1-slaget i kraftige partier, strobe-lister i 1/16-deler på droppene, LED-bars som jager på
