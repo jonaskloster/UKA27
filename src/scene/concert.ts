@@ -47,6 +47,8 @@ export interface ConcertSite {
   exclude: [number, number, number, number][];
   /** Scenekanten (x), scenegulvet (y) og halv scenebredde. */
   stage: { x: number; y: number; halfZ: number };
+  /** Høyden på trussen over scenen (moving heads, blindere, strober og lasere). */
+  rigY: number;
   /** LED-materialene (veggen og sideskjermene) som får konsertvisuals. */
   leds: THREE.MeshStandardMaterial[];
   max: number;
@@ -168,13 +170,13 @@ export function buildConcert(site: ConcertSite) {
   const heads: Head[] = [];
   const black = new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.5, metalness: 0.4 });
   const trussX = stage.x + 2.1;
-  const trussY = 9.6;
+  const trussY = site.rigY;
   {
     const t = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, stage.halfZ * 2 + 3), black);
     t.position.set(trussX, trussY + 0.25, 0);
     G.add(t);
   }
-  const longGeo = beamGeometry(55, 0.1, 1.5);
+  const longGeo = beamGeometry(60, 0.1, 1.6);
   const shortGeo = beamGeometry(11, 0.08, 0.6); // slutter under taket
   const fixtureGeo = new THREE.BoxGeometry(0.34, 0.42, 0.34);
   const addHead = (x: number, y: number, z: number, i: number, floor: boolean) => {

@@ -67,12 +67,22 @@ npm run dev
   buffet). Vegger og gulv er hentet ut av NB plan 2 med `tools/extract_wing1.py … 5 NB-plan-2`. Fra døra
   der gangen fra Rundhallen ender, går to trapper opp til Knausgangen mellom Storsalens scene og Knaus. Lokalene er definert i `src/data/venues.ts`. Røntgenbildet tegnes i to
   omganger (bygget, så lokalet i eget lag oppå), så ingen materialer endres og ingenting kompileres på nytt.
-  **Dødens dal** (`src/scene/dodensDal.ts`, under «Andre steder»): UKAs konserttelt i dalen ved Gløshaugen,
-  et eget sted som vises i stedet for Samfundet (kort overgang ved bytte). Svart halltelt på 80 × 40 m med
+  **Omgivelser:** kartet over byen rundt (`public/kontekst/omgivelser.glb`, se `docs/omgivelser.md`) lastes i
+  utevisningen: terreng, bygg fra bymodellen, Nidarosdomen og bruene, allerede i prosjektets koordinater.
+  Prosjektets eget terreng dekker bare hullet i kartet (128 m). Gatene ligger etter OpenStreetMap
+  (`src/data/streets.ts`): kjørebanene tegnes ikke (i samme lyse stil som kartet), men fortauet foran
+  inngangen og gatelysene står langs Elgeseter gate (`src/scene/streets.ts`), og trær holdes ute av gatene.
+  Tåka følger hvor langt ut kameraet er, så kanten av kartet ikke synes. Kildene står under «Kilder for
+  kartet» nederst i panelet.
+  **Dødens dal** (`src/scene/dodensDal.ts`, stedskortet i panelet): UKAs konserttelt på fotballbanen i
+  dalbunnen, der det faktisk står (`SITE`: dreid langs banen, inngangen mot Samfundet; flyttet 8 m mot
+  sceneenden så plassen foran også står på det flate). Begge stedene vises samtidig, og stedskortene flytter
+  kameraet. UKA-skiltet settes på kartets bakke når kartet er lastet. Svart halltelt på 80 × 40 m med
   plass til 6400, lyse takflater, aluminiumsstolper, og åpne porter;
-  foran teltet et svart dekke med toalettrader, pyramidetelt, byggegjerder og lysmast, og et stort UKA-skilt
+  foran teltet et svart dekke med toalettrader, pyramidetelt, byggegjerder og lysmast, og et UKA-skilt i logoens
+  bokstavformer (3,4 m høye og 1,2 m dype)
   i skråningen bak toalettene på høyre side. Om kvelden: fargede uplights langs teltveggene, LED-list langs
-  takfoten, lysslynger over plassen og to skybeams bak teltet (samme som på Samfundet). Innsiden synes
+  takfoten, og lysslynger over plassen. Innsiden synes
   gjennom portene: svart gulv, fagverk under svart tak, en grunn scene med LED-vegg bak, rette sideskjermer
   midt på brede svarte draperier, line arrays (åtte kasser i J-kurve under bumper, i kjettinger fra taket)
   mellom LED-veggen og sideskjermene, bass, frontgjerde, miksebu, to barer og rullestolpodium. Skjermene viser visuals

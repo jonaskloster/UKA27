@@ -8,7 +8,9 @@ import { GANG, gangFloorLocal, gangToLocal, gangToWorld, localToGang } from './s
 import { VENUES, KIND_COLOR, KIND_LABEL, KIND_SINGLE, type VenueDef } from './data/venues';
 import { roomElevation, type Point2, type VisibilitySpot } from './data/types';
 import { buildExterior, buildSlabs } from './scene/exterior';
-import { buildDodensDal, SITE } from './scene/dodensDal';
+import { buildDodensDal, dalToWorld } from './scene/dodensDal';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { buildStreets } from './scene/streets';
 import { Aftermovie } from './scene/aftermovie';
 import { createCinematic } from './scene/cinematic';
 import { buildSigns } from './scene/signs';
@@ -26,7 +28,7 @@ configureRenderer(renderer);
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 800);
+const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 2500); // langt nok til kanten av kartet over omgivelsene
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
@@ -53,8 +55,47 @@ slabs.visible = false;
 scene.add(slabs);
 // Dødens dal: eget sted (vises i stedet for Samfundet når det velges i lokalvelgeren)
 const dal = buildDodensDal();
-dal.group.visible = false;
 scene.add(dal.group);
+// Omgivelser: kartet over byen rundt Samfundet og Dødens dal, allerede i prosjektets koordinater
+// (docs/omgivelser.md). Lastes i bakgrunnen; UKA-skiltet i Dødens dal settes på kartets bakke.
+let surroundings: THREE.Object3D | null = null;
+new GLTFLoader()
+  .loadAsync('/kontekst/omgivelser.glb')
+  .then((gltf) => {
+    const ground: THREE.Mesh[] = [];
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.receiveShadow = true;
+      const isGround = m.name.startsWith('omgivelser_terreng') || m.parent?.name.startsWith('omgivelser_terreng');
+      m.castShadow = !isGround;
+      if (isGround) ground.push(m);
+    });
+    gltf.scene.name = 'kart-omgivelser';
+    scene.add(gltf.scene);
+    gltf.scene.updateMatrixWorld(true);
+    surroundings = gltf.scene;
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    const mapHeight = (x: number, z: number) => {
+      ray.set(new THREE.Vector3(x, 400, z), down);
+      return ray.intersectObjects(ground, false)[0]?.point.y ?? null;
+    };
+    dal.placeOnGround(mapHeight);
+    // gatene: prosjektets terreng i hullet (x −64…64, z −44…84), kartets bakke utenfor
+    const inHole = (x: number, z: number) => x > -63.5 && x < 63.5 && z > -43.5 && z < 83.5;
+    addStreets((x, z) => (inHole(x, z) ? terrainHeight(x, z) : mapHeight(x, z) ?? terrainHeight(x, z)));
+    applyVisibility();
+  })
+  .catch(() => {
+    /* uten kartet vises bare Samfundet og teltet, og gatene på prosjektets eget terreng */
+    addStreets(terrainHeight);
+  });
+function addStreets(h: (x: number, z: number) => number) {
+  const streets = buildStreets(h);
+  clip(streets);
+  exterior.group.add(streets);
+}
 const plans = buildBuilding(building);
 scene.add(plans.root);
 // «Din logo her»-flatene vises ikke lenger (synlighetsflatene står i kortene og i etasjeplanene)
@@ -93,7 +134,7 @@ function clip(root: THREE.Object3D) {
 clip(exterior.building);
 clip(slabs);
 clip(sal.group);
-clip(dal.group);
+clip(dal.interior); // bare innsiden: snittet gjennom Samfundet skal ikke fjerne teltet
 clip(signs.group);
 // to skybeams på det flate taket på gamlebygget (lyser opp himmelen om kvelden). Legges til etter at
 // byggets grenser er målt, så de lange strålene ikke teller med.
@@ -303,17 +344,6 @@ function venueView(v: Venue) {
 // --- Steder: Samfundet og Dødens dal ------------------------------------------
 type Place = 'samfundet' | 'dodensdal';
 let place: Place = 'samfundet';
-const fadeEl = document.createElement('div');
-fadeEl.className = 'fade';
-app.after(fadeEl); // over lerretet, under panelene
-/** Kort overgang: skjermen dekkes, `swap` bytter sted, og bildet kommer tilbake. */
-function fadeSwap(swap: () => void) {
-  fadeEl.classList.add('on');
-  setTimeout(() => {
-    swap();
-    requestAnimationFrame(() => fadeEl.classList.remove('on'));
-  }, 300);
-}
 function setPlace(p: Place) {
   if (p === place) return;
   place = p;
@@ -341,7 +371,7 @@ const CONCERT_VIEWS: { name: string; v: [number, number, number, number, number,
   { name: 'Bakerst i teltet', v: [-38, 9.5, 13, 30, 3.5, -2] },
 ];
 // cinematic: kameraet klipper mellom vinkler på takten (se cinematic.ts); avbrytes når brukeren drar
-const cine = createCinematic(SITE.origin);
+const cine = createCinematic(dalToWorld);
 let cineOn = false;
 function setCinematic(on: boolean) {
   on = on && concertOn;
@@ -359,8 +389,7 @@ function concertView(i: number) {
   setCinematic(false);
   ui.setDalView(i);
   const [x, y, z, tx, ty, tz] = CONCERT_VIEWS[i].v;
-  const [ox, oz] = SITE.origin;
-  flyTo(new THREE.Vector3(x + ox, y, z + oz), new THREE.Vector3(tx + ox, ty, tz + oz));
+  flyTo(dalToWorld(x, y, z), dalToWorld(tx, ty, tz));
 }
 // aftermovie på skjermene, med lys og publikum i takt med musikken (se aftermovie.ts)
 const movie = new Aftermovie();
@@ -426,22 +455,10 @@ function focusVenue(id: string | null) {
   const v = id ? venues.get(id) ?? null : null;
   // lokaler på et annet sted: bytt sted bak en overgang, og vis lokalet derfra
   const target: Place = v?.def.site ?? 'samfundet';
+  // lokaler på det andre stedet: bytt panel; kameraet flyr dit (begge stedene står på kartet)
   if (v && target !== place) {
     dropFocus();
-    if (cutHeight !== null) {
-      cutHeight = null;
-      ui.setCut(0, 'Lukket');
-    }
-    if (mode !== 'ute') setMode('ute');
-    fadeSwap(() => {
-      setPlace(target);
-      focusVenue(v.def.id);
-      const view = venueView(v);
-      camera.position.copy(view.pos);
-      controls.target.copy(view.target);
-      fly.active = false;
-    });
-    return;
+    setPlace(target);
   }
   if (!v) {
     if (!focus) return;
@@ -494,20 +511,10 @@ function goPlace(p: Place) {
     return;
   }
   dropFocus();
-  if (cutHeight !== null) {
-    cutHeight = null;
-    ui.setCut(0, 'Lukket');
-  }
+  if (cutHeight !== null) setCut(null);
   if (mode !== 'ute') setMode('ute');
-  fadeSwap(() => {
-    setPlace('dodensdal');
-    const [x, y, z, tx, ty, tz] = CONCERT_VIEWS[0].v;
-    const [ox, oz] = SITE.origin;
-    camera.position.set(x + ox, y, z + oz);
-    controls.target.set(tx + ox, ty, tz + oz);
-    fly.active = false;
-    ui.setDalView(0);
-  });
+  setPlace('dodensdal');
+  concertView(0);
 }
 
 /** Lukker et valgt lokale med en gang (når snittet, en kamerastasjon eller en annen modus velges). */
@@ -598,21 +605,23 @@ function applyVisibility() {
   const ute = mode === 'ute';
   const full = ute && cutHeight !== null; // hele bygget snittet
   const atDal = place === 'dodensdal';
-  exterior.group.visible = ute && !atDal;
-  dal.group.visible = ute && atDal;
-  slabs.visible = full && !atDal;
-  sal.group.visible = inside || (ute && !atDal && (full || !!focus));
+  // begge stedene står på kartet og vises samtidig; `place` sier bare hvilket panelet handler om
+  exterior.group.visible = ute;
+  dal.group.visible = ute;
+  if (surroundings) surroundings.visible = ute;
+  slabs.visible = full;
+  sal.group.visible = inside || (ute && (full || (!!focus && !atDal)));
   signs.group.visible = inside || full;
   for (const [name, g] of interiors)
     g.visible =
       name === 'dodensdal-inne'
-        ? ute && atDal // teltet står åpent: innsiden synes gjennom portene hele tiden
+        ? ute // teltet står åpent: innsiden synes gjennom portene hele tiden
         : inside
           ? SAL_PARTS.includes(name)
           : ute && focus
             ? focus.def.show.includes(name)
             : // Minglehallen synes gjennom glasset utenfra; de andre bare når bygget snittes
-              (name === 'nybygg-plan1' && ute && !atDal) || (full && !name.startsWith('bakrom'));
+              (name === 'nybygg-plan1' && ute) || (full && !name.startsWith('bakrom'));
   for (const l of interiorLights) l.visible = inside;
   if (salHemi) salHemi.visible = inside;
   setClipY(full ? cutHeight! : 1e4);
@@ -723,20 +732,20 @@ function applyLook() {
   hemi.groundColor.set(night ? 0x1a140f : 0x6d6150);
   fill.intensity = night ? 0.08 : 0.45;
   nightLights.visible = night && mode === 'ute';
-  sky.setOn(night && mode === 'ute' && place === 'samfundet');
-  dal.sky.setOn(night && mode === 'ute' && place === 'dodensdal');
+  sky.setOn(night && mode === 'ute');
   // gatelysene og lyskasterne står ved Samfundet: slått av i Dødens dal (samme antall lys, ingen nye shadere)
   nightLights.traverse((o) => {
     const l = o as THREE.Light;
     if (!l.isLight) return;
     if (l.userData.base === undefined) l.userData.base = l.intensity;
-    l.intensity = place === 'dodensdal' ? 0 : l.userData.base;
+    l.intensity = l.userData.base;
   });
   const bg = inside ? 0x07080c : mode === 'planer' ? 0xeeeae3 : night ? 0x18263f : 0xdfe6ea;
   scene.background = new THREE.Color(bg);
   scene.environment = inside ? envs.room : night ? envs.dusk : envs.sky;
   scene.environmentIntensity = inside ? 0.22 : night ? 0.5 : 0.75;
-  scene.fog = mode === 'ute' ? new THREE.Fog(bg, bldSize * 2.2, bldSize * 5) : null;
+  // tåka skjuler kanten av kartet over omgivelsene (ca. 600–900 m ut fra Samfundet)
+  scene.fog = mode === 'ute' ? new THREE.Fog(bg, 450, 1150) : null;
   renderer.toneMappingExposure = inside ? 1.05 : night ? 1.35 : 1.0;
   scene.traverse((o) => {
     // lys med dag/kveld-styrke (f.eks. lampene inne i glasstårnet)
@@ -763,20 +772,11 @@ const OUT_STATIONS: { name: string; view: () => { pos: THREE.Vector3; target: TH
   { name: 'Elgeseter gate', view: () => ({ pos: new THREE.Vector3(-44, terrainHeight(-44, -36) + 1.7, -36), target: new THREE.Vector3(-6, 7.8, 9) }) },
   { name: 'Inngangen', view: () => ({ pos: new THREE.Vector3(2, terrainHeight(2, -52) + 1.7, -52), target: new THREE.Vector3(0, 8, 0) }) },
   { name: 'Fra luften', view: () => ({ pos: new THREE.Vector3(-74, 50, 36), target: new THREE.Vector3(4, 2, 30) }) },
+  // Samfundet og Dødens dal på kartet samtidig, fra sørvest
+  { name: 'Begge steder', view: () => ({ pos: new THREE.Vector3(-435, 753, -393), target: new THREE.Vector3(-26, 17, 315) }) },
 ];
 function goOutStation(i: number) {
-  if (place !== 'samfundet') {
-    dropFocus();
-    fadeSwap(() => {
-      setPlace('samfundet');
-      goOutStation(i);
-      const v = OUT_STATIONS[i].view();
-      camera.position.copy(v.pos);
-      controls.target.copy(v.target);
-      fly.active = false;
-    });
-    return;
-  }
+  if (place !== 'samfundet') setPlace('samfundet');
   dropFocus();
   if (mode !== 'ute') setMode('ute');
   applyVisibility();
@@ -826,7 +826,7 @@ function setMode(m: Mode) {
     controls.maxPolarAngle = Math.PI * 0.48;
     if (m === 'ute') {
       controls.minDistance = 15;
-      controls.maxDistance = bldSize * 3;
+      controls.maxDistance = 1300; // langt nok ut til å se både Samfundet og Dødens dal
       const v = exteriorView();
       flyTo(v.pos, v.target);
     } else {
@@ -1026,7 +1026,6 @@ setMode('ute');
     mode = 'ute';
     place = 'samfundet';
     if (!concertOn) dal.concert.setOn(false);
-    dal.sky.setOn(false, true);
     scene.fog = fog;
     scene.environment = env;
     outLights.visible = true;
@@ -1042,13 +1041,12 @@ setMode('ute');
     place = 'dodensdal';
     applyVisibility();
     dal.interior.visible = true;
-    // konserten i full drift (lasere, blindere, strober) og skybeamene bak teltet, så alt er kompilert
+    // konserten i full drift (lasere, blindere, strober), så alt er kompilert
     dal.concert.setOn(true);
     dal.concert.update(46.5); // et laserparti i demo-takten
     dal.concert.group.traverse((o) => {
       o.visible = true;
     });
-    dal.sky.setOn(true, true);
     for (const c of hlRoot.children) c.visible = true;
     nightLights.visible = n;
     scene.environment = n ? envs.dusk : envs.sky;
@@ -1102,7 +1100,6 @@ renderer.setAnimationLoop(() => {
 
   updateXray(dt);
   sky.update(dt, clock.elapsedTime);
-  dal.sky.update(dt, clock.elapsedTime);
   if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
   const cd = dal.concert.drive;
   if (cineOn && cd) cine.update(cd, clock.elapsedTime, camera, controls.target);
@@ -1112,6 +1109,12 @@ renderer.setAnimationLoop(() => {
   }
 
   if (!cineOn) controls.update();
+  // tåka følger hvor langt ut kameraet er, så kanten av kartet alltid forsvinner, men nærbildet er klart
+  if (scene.fog instanceof THREE.Fog && mode === 'ute') {
+    const dist = camera.position.distanceTo(controls.target);
+    scene.fog.near = Math.max(450, dist * 0.8 + 200);
+    scene.fog.far = scene.fog.near + 1000;
+  }
   if (mode === 'storsalen') clampInside();
 
   if (mode === 'ute' && place === 'samfundet' && exterior.rotundaTop && !fly.active && !focus && cutHeight === null) {

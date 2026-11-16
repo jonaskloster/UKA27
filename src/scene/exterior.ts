@@ -5,6 +5,7 @@ import { buildRotunda, glow, plasterBump, type Cover } from './rotunda';
 import { buildFacades, type FEdge, type FOpening } from './facade';
 import { drawMonogram } from './monogram';
 import { drape, terrainHeight, terrainMesh, type HeightFn } from './terrain';
+import { distToStreet } from '../data/streets';
 import { buildNewBuilding, NB_INSET, NB_LEVELS } from './newbuilding';
 import { GANG, gangToWorld, gangWallAt } from './gangen';
 import { buildWingInterior } from './wingInterior';
@@ -1259,43 +1260,25 @@ function surroundings(data: Building) {
     }
   }
   const height: HeightFn = (x, z) => (inward.some((f) => f(x, z) > 1.7) ? -5.6 : terrainHeight(x, z));
-  G.add(terrainMesh(height, new THREE.MeshStandardMaterial({ color: '#cfcac0', roughness: 1 })));
+  // bare hullet i kartet over omgivelsene (x −64…64, z −44…84); resten av byen kommer fra kartet
+  G.add(terrainMesh(height, new THREE.MeshStandardMaterial({ color: '#cfcac0', roughness: 1 }), 128));
   const flat = (w: number, d: number, x: number, z: number, map: THREE.Texture, rep: number, lift: number) => {
     const t = map.clone();
     t.repeat.set(w / rep, d / rep);
     t.needsUpdate = true;
     G.add(drape(height, w, d, x, z, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }), lift));
   };
-  const asphalt = T.asphalt();
   const pav = T.pavers();
-  // Elgeseter gate langs vestfasaden (går nord–sør = langs x)
-  flat(200, 16, 0, -32, asphalt, 6, 0.03);
-  flat(200, 5, 0, -21.5, pav, 3, 0.04);
+  // Elgeseter gate, Klostergata, Høgskoleveien og fortauet legges etter at kartet er lastet (streets.ts),
+  // så de kan følge kartets bakke utenfor hullet
   // plassen rundt nybygget
   flat(52, 40, 2.5, 55, pav, 3, 0.04);
-  // gatelys langs Elgeseter gate og sørsiden
-  const poleMat = new THREE.MeshStandardMaterial({ color: '#3a3d42', roughness: 0.5, metalness: 0.5 });
-  const lampMat = glow(new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffd89a' }), 0.5, 2.4);
-  const lamps: [number, number, number][] = [[-45, -22.5, 0], [-22, -22.5, 0], [5, -22.5, 0], [22, -22.5, 0], [-24, 2, Math.PI / 2], [-24, 22, Math.PI / 2], [-24, 40, Math.PI / 2]];
-  for (const [x, z, ry] of lamps) {
-    const g = terrainHeight(x, z);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 6.5, 8), poleMat);
-    pole.position.set(x, g + 3.25, z);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.2), poleMat);
-    arm.position.set(x - Math.sin(ry) * 0.55, g + 6.35, z - Math.cos(ry) * 0.55);
-    arm.rotation.y = ry;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.5), lampMat);
-    head.position.set(x - Math.sin(ry) * 1.1, g + 6.28, z - Math.cos(ry) * 1.1);
-    head.rotation.y = ry;
-    pole.castShadow = true;
-    G.add(pole, arm, head);
-  }
   // trær
   const trunk = new THREE.MeshStandardMaterial({ color: '#5b4636', roughness: 1 });
   const leaves = [new THREE.MeshStandardMaterial({ color: '#4f7a3a', roughness: 1, flatShading: true }), new THREE.MeshStandardMaterial({ color: '#3f6a33', roughness: 1, flatShading: true })];
   const trees: Point2[] = [[-47, 13], [-42, 27], [-40, 48], [-26, 62], [28, -10], [30, 14], [31, 34], [33, 70], [-14, 80], [12, 80], [-40, -12], [40, -18]];
   const r = rng(5);
-  for (const [x, z] of trees) {
+  for (const [x, z] of trees.filter(([x, z]) => distToStreet(x, z) > 2.5)) { // ikke i veibanen (gatene etter OSM)
     const g = terrainHeight(x, z);
     const h = 3 + r() * 1.5;
     const t = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, h, 8), trunk);

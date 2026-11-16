@@ -49,8 +49,10 @@ export function outdoorLights(center: THREE.Vector3, size: number) {
   g.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0dc, 2.7);
   sun.name = 'sun';
-  // lav ettermiddagssol fra sørvest (−x er sør, −z er vest i modellen) – får frem dybden i fasaden
-  sun.position.copy(center).add(new THREE.Vector3(-72, 40, 22)); // fra sør-sørøst: streiflys over vestfasaden
+  // Sola står 163° fra modellens +x (mot +z), 28° over horisonten. Modellens +x peker 20° øst for kartnord
+  // (docs/omgivelser.md), så sola kommer i virkeligheten fra rett sør (ca. 183°): middagssol, som passer
+  // med en lav oktobersol i Trondheim. Gir streiflys over vestfasaden mot Elgeseter gate.
+  sun.position.copy(center).add(new THREE.Vector3(-72, 40, 22));
   sun.target.position.copy(center);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);

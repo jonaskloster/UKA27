@@ -1,5 +1,5 @@
 import type { Point2 } from './types';
-import { tentRectWorld } from '../scene/dodensDal';
+import { SITE, tentPolyWorld } from '../scene/dodensDal';
 
 /*
  * Lokalene som kan velges i bygg-visningen. Et valgt lokale vises i røntgen: bygget blekner, og
@@ -273,9 +273,9 @@ export const VENUES: VenueDef[] = [
     kind: 'scene',
     where: 'Konserttelt i Dødens dal ved Gløshaugen',
     blurb: 'Stort konserttelt, 80 m dypt og 40 m bredt, med scene, LED-vegg, sideskjermer og hengende line arrays i enden.',
-    footprint: { rect: tentRectWorld() },
-    floor: 0,
-    height: 13.0,
+    footprint: { poly: tentPolyWorld() },
+    floor: SITE.ground,
+    height: 16.8,
     show: ['dodensdal-inne'],
     site: 'dodensdal',
     capacity: 6400,

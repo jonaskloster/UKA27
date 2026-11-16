@@ -27,14 +27,14 @@ interface Shot {
 }
 
 const SHOTS: Shot[] = [
-  { name: 'total bakfra', from: [-37, 8.5, 12], to: [-37, 8.5, -12], look: [30, 4, 0], fov: 50 },
+  { name: 'total bakfra', from: [-37, 11.5, 12], to: [-37, 11.5, -12], look: [30, 4, 0], fov: 50 },
   { name: 'i publikum', from: [-4, 2.3, -7], to: [1, 2.3, 5], look: [36, 5, 0], fov: 62, shake: 0.04, kind: 'laser' },
   { name: 'bak artisten', from: [38.2, 3.4, -3], to: [38.2, 3.6, 3], look: [-20, 1.5, 0], fov: 70 },
   { name: 'fra sidescenen', from: [35, 4.4, -15.5], to: [33, 4.6, -13], look: [24, 3, 9], fov: 55 },
-  { name: 'kran på tvers', from: [6, 9, -12], to: [6, 9, 12], look: [27, 2, 0], fov: 48, kind: 'laser' },
-  { name: 'kran mot scenen', from: [-30, 11.2, 1], to: [14, 7.2, -1], look: [38, 3.5, 0], lookTo: [38, 5, 0], fov: 46, kind: 'laser' },
+  { name: 'kran på tvers', from: [6, 12.5, -12], to: [6, 12.5, 12], look: [27, 2, 0], fov: 48, kind: 'laser' },
+  { name: 'kran mot scenen', from: [-30, 14.8, 1], to: [14, 9.0, -1], look: [38, 3.5, 0], lookTo: [38, 5, 0], fov: 46, kind: 'laser' },
   { name: 'vidvinkel ved frontgjerdet', from: [28.8, 0.9, -3.5], to: [28.8, 1.0, 3.5], look: [36, 6.5, 0], fov: 88, shake: 0.02 },
-  { name: 'fra trussen', from: [30.5, 9.0, 3], to: [29, 8.7, -3], look: [-30, 0, 0], fov: 60, kind: 'laser' },
+  { name: 'fra trussen', from: [30.5, 12.4, 3], to: [29, 12.1, -3], look: [-30, 0, 0], fov: 60, kind: 'laser' },
   { name: 'miksebua', from: [-3, 3.4, -1], to: [1, 3.4, 1], look: [36, 5.5, 0], lookTo: [36, 5.5, 2], fov: 36 },
   { name: 'tele fra miksebua', from: [-4, 3.6, -0.3], to: [-4, 3.6, 0.6], look: [36, 3.4, -0.5], lookTo: [36, 3.4, 0.8], fov: 14, shake: 0.01 },
   { name: 'tele på trussen', from: [24, 4.5, 17], to: [24, 4.6, 15], look: [33, 8.6, -2], lookTo: [33, 8.6, 3], fov: 20 },
@@ -45,8 +45,8 @@ const SHOTS: Shot[] = [
   { name: 'total fra siden', from: [10, 6.5, 18], to: [16, 6.5, 18], look: [32, 3, -2], fov: 55, kind: 'drop' },
 ];
 
-export function createCinematic(origin: [number, number]) {
-  const [ox, oz] = origin;
+/** `toWorld` regner fra teltets koordinater til verden (teltet er flyttet og dreid, se dodensDal.ts). */
+export function createCinematic(toWorld: (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3) {
   let shot = 0;
   let start = 0;
   let len = 8;
@@ -111,8 +111,8 @@ export function createCinematic(origin: [number, number]) {
         p.z += (Math.cos(t * 1.3) + 0.5 * Math.cos(t * 3.7)) * k;
         if (s.orbit) tgt.y += Math.sin(t * 0.9) * k * 2; // helikopteret vugger
       }
-      camera.position.set(p.x + ox, p.y, p.z + oz);
-      target.set(tgt.x + ox, tgt.y, tgt.z + oz);
+      toWorld(p.x, p.y, p.z, camera.position);
+      toWorld(tgt.x, tgt.y, tgt.z, target);
       camera.lookAt(target);
       if (Math.abs(camera.fov - s.fov) > 0.01) {
         camera.fov = s.fov;

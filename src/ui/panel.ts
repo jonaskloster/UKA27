@@ -152,6 +152,12 @@ export function createUI(opts: UIOptions) {
     <footer>
       <h2>Lys</h2>
       <div class="modes look"><button data-look="day" aria-selected="true">Dag</button><button data-look="night">Kveld</button></div>
+      <details class="credits">
+        <summary>Kilder for kartet</summary>
+        <p>Omgivelser: Digital 3D-bymodell Trondheim © Trondheim kommune (NLOD), via NTNU PyGemini.</p>
+        <p>Nidarosdomen, bruer, grøntområder og vann: © OpenStreetMap-bidragsytere (ODbL).</p>
+        <p>Terreng: © Kartverket (CC BY 4.0).</p>
+      </details>
     </footer>
     <input type="file" accept="video/*" hidden>
   `;
