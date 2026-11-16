@@ -109,7 +109,7 @@ npm run dev
   aftermovien (16–18 s og 37–40 s) er lest av bildene og ligger i `src/data/aftermovie.json`. Videoen må ligge som fil (en
   YouTube-video kan ikke brukes som tekstur, og lyden i en innebygd spiller kan ikke analyseres): velg fila
   med «Aftermovie …», dra den inn i vinduet, eller legg den som `public/aftermovie.mp4` (lastes da av seg
-  selv). `public/aftermovie.*` er holdt utenfor git, men kommer med i bygget hvis den ligger der.
+  selv). Videoen ligger i git (`public/aftermovie.mp4`, 12 MB), så den spilles av overalt prosjektet kjører.
   «Til Samfundet» på kortet (eller en kamerastasjon) går tilbake.
   **Snitt gjennom hele bygget:** slideren (eller etasjeknappene) skjærer hele bygget ovenfra og viser
   etasjeskillere og alle lokalene, men ikke bakrommene (bryggeri, kontorer, lager o.l.). Klikk på

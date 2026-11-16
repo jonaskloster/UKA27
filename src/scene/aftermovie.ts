@@ -20,7 +20,7 @@ import known from '../data/aftermovie.json';
  *
  * Videoen må ligge som fil (mp4/webm): en YouTube-video kan ikke brukes som tekstur, og lyden fra en
  * innebygd spiller kan ikke analyseres. Fila velges i panelet, dras inn i vinduet, eller legges som
- * public/aftermovie.mp4 (lastes da av seg selv; filen holdes utenfor git).
+ * public/aftermovie.mp4 (lastes da av seg selv; ligger i git, så den finnes overalt).
  */
 
 const CACHE = 'aftermovie-cues-v2:';
