@@ -49,6 +49,11 @@ const toWorldM = new THREE.Matrix4().compose(
 export function dalToWorld(x: number, y: number, z: number, out = new THREE.Vector3()) {
   return out.set(x, y, z).applyMatrix4(toWorldM);
 }
+const toLocalM = toWorldM.clone().invert();
+/** Fra verden til teltets koordinater (for å vite om kameraet er inne i teltet). */
+export function worldToDal(v: THREE.Vector3, out = new THREE.Vector3()) {
+  return out.copy(v).applyMatrix4(toLocalM);
+}
 /** Teltets omriss i verdenskoordinater (for lokalvelgeren). */
 export function tentPolyWorld(): [number, number][] {
   const t = SITE.tent;

@@ -53,8 +53,11 @@ interface UIOptions {
   /** Aftermovie-knappen: last inn / spill / pause. */
   onMovie(): void;
   onMovieFile(f: File): void;
-  onPyro(): void;
+  /** Pyroknappen trykkes ned (true) eller slippes (false). */
+  onPyro(down: boolean): void;
   onCinematic(): void;
+  /** Bla mellom klippene i cinematic: −1 forrige, +1 neste. */
+  onCineStep(dir: number): void;
   stations: string[];
   onMode(m: Mode): void;
   onStation(i: number): void;
@@ -142,7 +145,11 @@ export function createUI(opts: UIOptions) {
       <div class="row">
         <button data-movie title="Spill aftermovien på skjermene, med lys og publikum i takt">Aftermovie</button>
         <button data-cine class="on-only" title="Kameraet klipper mellom vinkler i takt med musikken">Cinematic</button>
-        <button data-pyro class="on-only" title="Fyr av pyro">Pyro</button>
+        <button data-pyro class="on-only" title="Trykk for å fyre alle. Hold inne for å fyre annenhver.">Pyro</button>
+      </div>
+      <div class="row cine-only">
+        <button data-cstep="-1" title="Forrige klipp">◀ Forrige</button>
+        <button data-cstep="1" title="Neste klipp">Neste ▶</button>
       </div>
       <p class="muted small">Dra en videofil inn i vinduet for å vise den på skjermene.</p>
       <h2>Kamera</h2>
@@ -195,8 +202,28 @@ export function createUI(opts: UIOptions) {
   side.querySelector<HTMLButtonElement>('[data-concert]')!.onclick = () => opts.onConcert(!concertOn);
   side.querySelectorAll<HTMLButtonElement>('[data-cview]').forEach((b) => (b.onclick = () => opts.onConcertView(Number(b.dataset.cview))));
   side.querySelector<HTMLButtonElement>('[data-movie]')!.onclick = () => opts.onMovie();
-  side.querySelector<HTMLButtonElement>('[data-pyro]')!.onclick = () => opts.onPyro();
+  {
+    const b = side.querySelector<HTMLButtonElement>('[data-pyro]')!;
+    b.onpointerdown = (e) => {
+      b.setPointerCapture(e.pointerId);
+      b.classList.add('active');
+      opts.onPyro(true);
+    };
+    const up = () => {
+      b.classList.remove('active');
+      opts.onPyro(false);
+    };
+    b.onpointerup = up;
+    b.onpointercancel = up;
+  }
   side.querySelector<HTMLButtonElement>('[data-cine]')!.onclick = () => opts.onCinematic();
+  side.querySelectorAll<HTMLButtonElement>('[data-cstep]').forEach((b) => (b.onclick = () => opts.onCineStep(Number(b.dataset.cstep))));
+  // cinematic: kinoformat (svarte striper oppe og nede) og «LIVE»-merking i helikopterklippene
+  const cineFrame = document.createElement('div');
+  cineFrame.className = 'cine-frame hidden';
+  cineFrame.innerHTML = '<div class="bar top"></div><div class="bar bottom"></div><div class="heli-hud"><span class="rec">●</span> LIVE · DØDENS DAL<span class="tc"></span></div>';
+  document.body.appendChild(cineFrame);
+  const tc = cineFrame.querySelector<HTMLElement>('.tc')!;
   const movieInput = side.querySelector<HTMLInputElement>('input[type=file]')!;
   movieInput.addEventListener('change', () => {
     const f = movieInput.files?.[0];
@@ -261,8 +288,18 @@ export function createUI(opts: UIOptions) {
       side.classList.toggle('concert-on', on);
       side.querySelector('[data-concert]')!.textContent = on ? '■ Stopp konsert' : '▶ Start konsert';
     },
+    /** Kinoformat og helikopter-merking mens cinematic går. */
+    setCineFrame(on: boolean, heli: boolean, t = 0) {
+      cineFrame.classList.toggle('hidden', !on);
+      cineFrame.classList.toggle('heli', heli);
+      if (heli) {
+        const sec = Math.floor(t);
+        tc.textContent = `  ${String(Math.floor(sec / 3600) % 24).padStart(2, '0')}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+      }
+    },
     /** Cinematic-knappens tilstand. */
     setCinematic(on: boolean) {
+      side.classList.toggle('cine-on', on);
       const b = side.querySelector('[data-cine]')!;
       b.classList.toggle('active', on);
       b.textContent = on ? 'Cinematic ●' : 'Cinematic';

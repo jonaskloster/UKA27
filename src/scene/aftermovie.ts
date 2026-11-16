@@ -32,6 +32,9 @@ export class Aftermovie {
   private scanId = 0;
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
+  // lyden dempes og blir «innestengt» når man hører den utenfra teltet
+  private muffle: BiquadFilterNode | null = null;
+  private volume: GainNode | null = null;
   private bins = new Uint8Array(0);
   private url: string | null = null;
   // bildet
@@ -118,7 +121,12 @@ export class Aftermovie {
       this.analyser.fftSize = 2048;
       this.analyser.smoothingTimeConstant = 0.5;
       srcNode.connect(this.analyser);
-      this.analyser.connect(this.ctx.destination);
+      this.muffle = this.ctx.createBiquadFilter();
+      this.muffle.type = 'lowpass';
+      this.muffle.frequency.value = 20000;
+      this.muffle.Q.value = 0.7;
+      this.volume = this.ctx.createGain();
+      srcNode.connect(this.muffle).connect(this.volume).connect(this.ctx.destination);
       this.bins = new Uint8Array(this.analyser.frequencyBinCount);
     }
     await this.ctx.resume();
@@ -127,6 +135,19 @@ export class Aftermovie {
 
   pause() {
     this.video.pause();
+  }
+
+  /**
+   * Hvor lytteren (kameraet) er: inne i teltet høres alt klart; utenfor tar teltduken diskanten
+   * (lavpass ned mot ca. 350 Hz, bassen går igjennom), og lyden blir svakere jo lenger unna.
+   */
+  setListener(inside: boolean, distance: number) {
+    if (!this.ctx || !this.muffle || !this.volume) return;
+    const now = this.ctx.currentTime;
+    const freq = inside ? 20000 : Math.max(220, 650 - distance * 1.2);
+    const gain = inside ? 1 : Math.max(0.12, Math.min(0.7, 0.7 - (distance - 20) / 500));
+    this.muffle.frequency.setTargetAtTime(freq, now, 0.25);
+    this.volume.gain.setTargetAtTime(gain, now, 0.25);
   }
 
   /** Leser bildet: den mest fargerike fargen og om det klippet. */

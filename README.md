@@ -87,25 +87,32 @@ npm run dev
   midt på brede svarte draperier, line arrays (åtte kasser i J-kurve under bumper, i kjettinger fra taket)
   mellom LED-veggen og sideskjermene, bass, frontgjerde, miksebu, to barer og rullestolpodium. Skjermene viser visuals
   (`src/assets/led-visual.png`) som punktmatrise (`ledImageMaterial` i `led.ts`).
-  **Konsertmodus** (`src/scene/concert.ts`, knappen nederst i Dødens dal): fullt telt med ca. 6000 figurer
-  som hopper i takt (128 slag i minuttet), moving heads på truss og scenekant som sveiper i mønstre med
+  **Konsertmodus** (`src/scene/concert.ts`): fullt telt med ca. 6000 figurer (bein, overkropp, hode med
+  hår, armer; armene ned, i været, én knyttneve opp eller filmer med mobil, med klær, hud og hår i ulike
+  farger) som hopper, vugger og pumper med armene i takt (128 slag i minuttet), moving heads på truss og scenekant som sveiper i mønstre med
   fargebytte og strobe på droppene, røyk, og visuals som veksler mellom bildet, UKA 27 og et spektrum.
   Lysriggen: moving heads på truss og scenekant (seks bevegelsesmønstre og av/på-jakt), blindere som
   smeller på 1-slaget i kraftige partier, strobe-lister i 1/16-deler på droppene, LED-bars som jager på
   scenen, seks lysrader i taket over publikum (ca. 150 lamper som pulserer, jager fra scenen og bakover eller
   bølger, tegnet instansiert), og lasere (vifter, tunnel og skann) i egne laserpartier der alt annet lys er av.
-  Tre kameravinkler (fra publikum, fra scenen og oversikt), en knapp for pyro, og **Cinematic**
+  Tre kameravinkler (fra publikum, fra scenen og oversikt), **Pyro** (bare fra knappen: åtte flammekastere
+  langs scenekanten, tegnet som urolige flammesøyler med røyk etterpå; kort trykk fyrer alle, holdes knappen
+  inne fyrer annenhver halvdel, hver i 0,4 s og av like lenge), og **Cinematic**
   (`src/scene/cinematic.ts`): kameraet klipper mellom 16 vinkler på takten som på en konsertsending (2–4
   takter per klipp med sakte kjøring og eget objektiv: vidvinkel ved frontgjerdet og bak artisten, tele fra
   miksebua og på trussen, kran over publikum mot scenen, og to helikopterbaner som sirkler rundt teltet
-  utenfra). Rett til pyroen på droppene og til laservinkler i laserpartiene.
-  Avbrytes når man drar i bildet. Ingen nye lyskilder (alt er
+  utenfra). Rett til pyroen når den fyres og til laservinkler i laserpartiene.
+  Avbrytes når man drar i bildet. ◀ ▶ i panelet blar mellom klippene. Cinematic vises i kinoformat, og
+  helikopterklippene (langt unna og høyt oppe, med langt tele) har vignett og «LIVE»-merking. To vinkler
+  med aftermovie-preg: kameraet sirkler i publikum og ruller sakte, eller snurrer rett over publikum.
+  Lyden fra aftermovien er klar inne i teltet; utenfor blir den dempet (lavpass, som gjennom teltduken)
+  og svakere jo lenger unna kameraet er. Ingen nye lyskilder (alt er
   additivt eller selvlysende), så det kompileres ingen skyggeleggere når konserten starter.
   **Aftermovie** (`src/scene/aftermovie.ts`, `musicScan.ts`): en videofil spilles på LED-veggen og
   sideskjermene. Lydsporet skannes når videoen lastes (ca. 0,5 s, huskes i nettleseren): slag med styrke,
   tempo per låt (aftermovien har tre: ca. 120, 128 og 103 BPM), takter, lydstyrke, kraftige partier og dropp.
   Under avspillingen leses alt av på videoens tid, så publikum hopper på slaget, lysene blinker på bassen,
-  strobe på starten av de kraftige partiene, og pyro og CO2 går på droppene. Bildet leses også mens det
+  strobe på starten av de kraftige partiene, og CO2 går på droppene. Bildet leses også mens det
   spilles: den mest fargerike fargen i videoen styrer lyset, og klipp gir nytt lysmønster. Laserpartiene i
   aftermovien (16–18 s og 37–40 s) er lest av bildene og ligger i `src/data/aftermovie.json`. Videoen må ligge som fil (en
   YouTube-video kan ikke brukes som tekstur, og lyden i en innebygd spiller kan ikke analyseres): velg fila

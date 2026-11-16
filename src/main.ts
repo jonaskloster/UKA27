@@ -8,7 +8,8 @@ import { GANG, gangFloorLocal, gangToLocal, gangToWorld, localToGang } from './s
 import { VENUES, KIND_COLOR, KIND_LABEL, KIND_SINGLE, type VenueDef } from './data/venues';
 import { roomElevation, type Point2, type VisibilitySpot } from './data/types';
 import { buildExterior, buildSlabs } from './scene/exterior';
-import { buildDodensDal, dalToWorld } from './scene/dodensDal';
+import { buildDodensDal, dalToWorld, worldToDal, SITE } from './scene/dodensDal';
+const tmpLocal = new THREE.Vector3();
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildStreets } from './scene/streets';
 import { Aftermovie } from './scene/aftermovie';
@@ -853,8 +854,12 @@ const ui = createUI({
     movie.load(f);
     void startMovie();
   },
-  onPyro: () => dal.concert.fire('pyro'),
+  onPyro: (down) => dal.concert.pyroHold(down),
   onCinematic: () => setCinematic(!cineOn),
+  onCineStep: (dir) => {
+    if (!cineOn) setCinematic(true);
+    cine.step(dir, dal.concert.drive?.beat ?? 0);
+  },
   onVenue: focusVenue,
   onVenueHover: setHoverVenue,
   onVenueEnter() {
@@ -1103,6 +1108,16 @@ renderer.setAnimationLoop(() => {
   if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
   const cd = dal.concert.drive;
   if (cineOn && cd) cine.update(cd, clock.elapsedTime, camera, controls.target);
+  ui.setCineFrame(cineOn, cineOn && cine.heli, clock.elapsedTime + 21 * 3600);
+  // lyden fra aftermovien: klar inne i teltet, dempet og svakere utenfor
+  if (movieOn) {
+    const lp = worldToDal(camera.position, tmpLocal);
+    const t = SITE.tent;
+    const inside = lp.x > t.x0 && lp.x < t.x1 && lp.z > t.z0 && lp.z < t.z1 && lp.y < t.ridge;
+    const dx = Math.max(t.x0 - lp.x, 0, lp.x - t.x1);
+    const dz = Math.max(t.z0 - lp.z, 0, lp.z - t.z1);
+    movie.setListener(inside, Math.hypot(dx, dz, Math.max(0, lp.y - t.eave)));
+  }
   if (hoverVenue) {
     const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 4);
     hoverVenue.hlFill.opacity = 0.1 + 0.12 * pulse;

@@ -156,3 +156,17 @@ footer .modes { margin: 0; }
 .credits { margin-top: 12px; }
 .credits summary { font-size: 11.5px; color: var(--muted); cursor: pointer; }
 .credits p { font-size: 11px; color: var(--muted); margin: 4px 0; line-height: 1.35; }
+
+/* cinematic: kinoformat og helikopterkamera */
+.side:not(.cine-on) .cine-only { display: none; }
+.cine-frame { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
+.side, .info, .menu-pill, .enter-label { z-index: 3; }
+.cine-frame.hidden { display: none; }
+.cine-frame .bar { position: absolute; left: 0; right: 0; height: 9vh; background: #000; }
+.cine-frame .bar.top { top: 0; }
+.cine-frame .bar.bottom { bottom: 0; }
+.cine-frame .heli-hud { display: none; position: absolute; right: 28px; top: calc(9vh + 14px); color: #fff; font: 600 13px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.08em; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.cine-frame.heli .heli-hud { display: block; }
+.cine-frame.heli { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%); }
+.cine-frame .rec { color: #ff3b30; animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { to { visibility: hidden; } }

@@ -60,23 +60,76 @@ function rng(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-function figure(handsUp: boolean) {
+/*
+ * Publikumsfigurene: to bein (bukser), overkropp (klær), hals, hode med hår, armer med hender, og noen med
+ * mobil. Hver del har en type i attributtet `aPart` (0 klær, 1 hud, 2 hår, 3 bukser, 4 mobilskjerm,
+ * 5 mobil), og fargen per del velges i skyggeleggeren (klær fra instansfargen, hud, hår og bukser fra en
+ * tilfeldig verdi per person). Fire positurer: armene ned, begge armene i været, én arm i været, og filmer
+ * med mobilen. Fronten er +z.
+ */
+type Pose = 'ned' | 'begge' | 'en' | 'mobil';
+function figure(pose: Pose) {
   const parts: THREE.BufferGeometry[] = [];
-  const legs = new THREE.CylinderGeometry(0.16, 0.13, 0.85, 6);
-  legs.translate(0, 0.425, 0);
-  const torso = new THREE.CylinderGeometry(0.2, 0.17, 0.6, 6);
-  torso.translate(0, 1.15, 0);
-  const head = new THREE.SphereGeometry(0.11, 6, 4);
-  head.translate(0, 1.58, 0);
-  parts.push(legs, torso, head);
-  if (handsUp)
-    for (const s of [-1, 1]) {
-      const a = new THREE.CylinderGeometry(0.04, 0.04, 0.62, 4);
-      a.rotateZ(-s * 0.35);
-      a.translate(s * 0.3, 1.7, 0);
-      parts.push(a);
-    }
-  return mergeGeometries(parts.map((p) => p.toNonIndexed()))!;
+  const add = (g: THREE.BufferGeometry, part: number) => {
+    const ng = g.index ? g.toNonIndexed() : g;
+    ng.deleteAttribute('uv');
+    ng.setAttribute('aPart', new THREE.Float32BufferAttribute(new Array(ng.attributes.position.count).fill(part), 1));
+    parts.push(ng);
+  };
+  const Y = new THREE.Vector3(0, 1, 0);
+  const limb = (a: THREE.Vector3, b: THREE.Vector3, r: number, part: number) => {
+    const d = b.clone().sub(a);
+    const g = new THREE.CylinderGeometry(r * 0.9, r, d.length(), 5, 1, true);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.clone().normalize()));
+    g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
+    add(g, part);
+  };
+  const ball = (p: THREE.Vector3, r: number, part: number, w = 5, h = 3) => {
+    const g = new THREE.SphereGeometry(r, w, h);
+    g.translate(p.x, p.y, p.z);
+    add(g, part);
+  };
+  // bein og overkropp
+  for (const sx of [-1, 1]) limb(new THREE.Vector3(sx * 0.09, 0.02, 0), new THREE.Vector3(sx * 0.1, 0.86, 0), 0.075, 3);
+  const torso = new THREE.CylinderGeometry(0.2, 0.16, 0.6, 7);
+  torso.scale(1, 1, 0.62);
+  torso.translate(0, 1.14, 0);
+  add(torso, 0);
+  limb(new THREE.Vector3(0, 1.42, 0), new THREE.Vector3(0, 1.52, 0), 0.05, 1); // hals
+  const head = new THREE.SphereGeometry(0.1, 7, 5);
+  head.scale(0.92, 1.05, 1.05);
+  head.translate(0, 1.61, 0);
+  add(head, 1);
+  // håret dekker toppen og bakhodet (publikum sees mest bakfra)
+  const hair = new THREE.SphereGeometry(0.108, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.62);
+  hair.rotateX(-0.45);
+  hair.translate(0, 1.62, -0.018);
+  add(hair, 2);
+  // armer: fra skuldrene til hendene
+  const sh = (sx: number) => new THREE.Vector3(sx * 0.21, 1.38, 0);
+  const hands: [THREE.Vector3, THREE.Vector3] =
+    pose === 'begge'
+      ? [new THREE.Vector3(-0.34, 2.02, 0.1), new THREE.Vector3(0.34, 2.02, 0.1)]
+      : pose === 'en'
+        ? [new THREE.Vector3(-0.25, 0.8, 0.04), new THREE.Vector3(0.24, 2.06, 0.12)]
+        : pose === 'mobil'
+          ? [new THREE.Vector3(-0.25, 0.8, 0.04), new THREE.Vector3(0.12, 1.78, 0.38)]
+          : [new THREE.Vector3(-0.25, 0.8, 0.04), new THREE.Vector3(0.25, 0.8, 0.04)];
+  hands.forEach((h, i) => {
+    limb(sh(i ? 1 : -1), h, 0.045, 0);
+    ball(h, 0.05, 1, 4, 2);
+  });
+  if (pose === 'mobil') {
+    // mobil i hånda, skjermen mot personen (lyser bakover i salen)
+    const body = new THREE.BoxGeometry(0.06, 0.12, 0.01);
+    body.translate(0.12, 1.86, 0.4);
+    add(body, 5);
+    const screen = new THREE.PlaneGeometry(0.052, 0.106);
+    screen.rotateY(Math.PI);
+    screen.translate(0.12, 1.86, 0.393);
+    add(screen, 4);
+  }
+  return mergeGeometries(parts)!;
 }
 
 function smokeTexture() {
@@ -124,39 +177,73 @@ export function buildConcert(site: ConcertSite) {
   crowdMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, crowdU);
     sh.vertexShader =
-      'uniform float uBeat;\nuniform float uAmp;\nvarying float vFront;\n' +
+      'uniform float uBeat;\nuniform float uAmp;\nattribute float aPart;\nvarying float vFront;\nvarying vec3 vPartCol;\nvarying float vScreen;\n' +
       sh.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+        vPartCol = vec3(1.0);
+        vScreen = 0.0;
+        vFront = 0.0;
         #ifdef USE_INSTANCING
           vec2 ip = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
           float h = fract(sin(dot(ip, vec2(12.9898, 78.233))) * 43758.5453);
+          float h2 = fract(h * 7.13);
+          float h3 = fract(h * 13.7);
+          // hopper i takt (hver med sin egen fase), vugger litt fra side til side
           float j = max(0.0, sin(uBeat + h * 1.4));
           transformed.y += uAmp * j * j * (0.5 + 0.7 * h);
+          transformed.x += sin(uBeat * 0.5 + h * 6.28) * 0.05 * (position.y / 1.7);
+          // armene i været pumper og vifter i takt
+          if (abs(position.x) > 0.14 && position.y > 1.42) {
+            float k = position.y - 1.42;
+            transformed.y += max(0.0, sin(uBeat + h * 2.0)) * 0.16 * k * (0.5 + uAmp * 3.0);
+            transformed.x += sin(uBeat * 0.5 + h * 4.0) * 0.22 * k;
+          }
           vFront = smoothstep(-36.0, 30.0, ip.x);
-        #else
-          vFront = 0.0;
+          vec3 top = vec3(1.0);
+          #ifdef USE_INSTANCING_COLOR
+            top = instanceColor;
+          #endif
+          vec3 skin = mix(vec3(0.92, 0.74, 0.6), vec3(0.36, 0.23, 0.15), h2 * h2);
+          vec3 hair = h3 < 0.55 ? vec3(0.07, 0.05, 0.04) : h3 < 0.8 ? vec3(0.35, 0.22, 0.12) : vec3(0.75, 0.6, 0.38);
+          vec3 pants = h3 < 0.5 ? vec3(0.09, 0.11, 0.17) : h3 < 0.8 ? vec3(0.05, 0.05, 0.06) : vec3(0.28, 0.26, 0.24);
+          vPartCol = aPart < 0.5 ? top : aPart < 1.5 ? skin : aPart < 2.5 ? hair : aPart < 3.5 ? pants : aPart < 4.5 ? vec3(0.08) : vec3(0.04);
+          vScreen = aPart > 3.5 && aPart < 4.5 ? 1.0 : 0.0;
         #endif`,
       );
     sh.fragmentShader =
-      'uniform vec3 uSpill;\nvarying float vFront;\n' +
-      sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSpill * (0.2 + 0.8 * vFront * vFront);');
+      'uniform vec3 uSpill;\nvarying float vFront;\nvarying vec3 vPartCol;\nvarying float vScreen;\n' +
+      sh.fragmentShader
+        .replace('#include <color_fragment>', 'diffuseColor.rgb *= vPartCol;')
+        .replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uSpill * (0.2 + 0.8 * vFront * vFront);\ntotalEmissiveRadiance += vScreen * vec3(0.55, 0.68, 0.95) * 0.9;',
+        );
   };
-  crowdMat.customProgramCacheKey = () => 'konsert-publikum';
+  crowdMat.customProgramCacheKey = () => 'konsert-publikum-2';
   {
-    const raised = spots.map(() => R() < 0.18);
-    const up = spots.filter((_, k) => raised[k]);
-    const down = spots.filter((_, k) => !raised[k]);
+    // positurer: flest med armene ned, noen med armene i været, og noen som filmer
+    const poses: [Pose, number][] = [
+      ['ned', 0.54],
+      ['begge', 0.17],
+      ['en', 0.22],
+      ['mobil', 0.07],
+    ];
+    const pick = () => {
+      let r = R();
+      for (const [p, w] of poses) if ((r -= w) <= 0) return p;
+      return 'ned' as Pose;
+    };
+    const byPose = new Map<Pose, [number, number][]>(poses.map(([p]) => [p, []]));
+    for (const sp of spots) byPose.get(pick())!.push(sp);
     const o = new THREE.Object3D();
     const col = new THREE.Color();
-    for (const [list, geo] of [
-      [down, figure(false)],
-      [up, figure(true)],
-    ] as const) {
-      const im = new THREE.InstancedMesh(geo, crowdMat, list.length);
+    for (const [pose, list] of byPose) {
+      if (!list.length) continue;
+      const im = new THREE.InstancedMesh(figure(pose), crowdMat, list.length);
       list.forEach(([x, z], k) => {
         o.position.set(x, 0.03, z);
-        o.rotation.set(0, -Math.PI / 2 + (R() - 0.5) * 0.9, 0);
+        o.rotation.set(0, Math.PI / 2 + (R() - 0.5) * 0.8, 0); // ansiktet mot scenen (+x)
         const sxz = 0.92 + R() * 0.16;
         o.scale.set(sxz, 0.9 + R() * 0.18, sxz);
         o.updateMatrix();
@@ -356,20 +443,117 @@ export function buildConcert(site: ConcertSite) {
     smoke.push({ s, x, z, y, ph: R() * 10 });
   }
 
-  // ---------- pyro (flammer) og CO2 langs scenekanten ----------
-  const flameTex = (() => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    const g = c.getContext('2d')!;
-    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    gr.addColorStop(0, 'rgba(255,250,220,1)');
-    gr.addColorStop(0.3, 'rgba(255,190,60,0.9)');
-    gr.addColorStop(0.65, 'rgba(255,80,10,0.35)');
-    gr.addColorStop(1, 'rgba(255,40,0,0)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
-  })();
+  // ---------- pyro (flammekastere) og CO2 langs scenekanten ----------
+  // Pyroen går bare når man trykker på knappen: et kort trykk fyrer alle åtte, og holder man inne, fyrer
+  // annenhver (partall, oddetall, partall …). Hver flamme er en flate som alltid vender mot kameraet
+  // (rundt loddaksen) og tegnes i en egen skyggelegger: urolig flammesøyle med hvit-gul kjerne nederst og
+  // oransje og rødt oppover, som skyter opp, flakker og løfter seg av når den slukker, og etterlater en
+  // sky av mørk røyk. CO2-kanonene i hjørnene går fortsatt på droppene i musikken.
+  const flameMat = () =>
+    new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uLife: { value: 0 }, uSeed: { value: Math.random() * 10 }, uGain: { value: 0 } },
+      vertexShader: /* glsl */ `
+        #include <common>
+        #include <clipping_planes_pars_vertex>
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec3 center = (modelMatrix * vec4(0.0, position.y, 0.0, 1.0)).xyz;
+          vec3 up = normalize((modelMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+          vec3 right = normalize(cross(up, normalize(cameraPosition - center)));
+          vec4 mvPosition = viewMatrix * vec4(center + right * position.x, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <clipping_planes_vertex>
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uTime;
+        uniform float uLife;
+        uniform float uSeed;
+        uniform float uGain;
+        varying vec2 vUv;
+        #include <clipping_planes_pars_fragment>
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+        }
+        float fbm(vec2 p) {
+          float v = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; }
+          return v;
+        }
+        void main() {
+          #include <clipping_planes_fragment>
+          float y = vUv.y;
+          float x = vUv.x - 0.5;
+          float t = uTime * 3.2;
+          float n = fbm(vec2(x * 4.0 + uSeed, y * 3.0 - t));
+          float n2 = fbm(vec2(x * 9.0 - uSeed, y * 6.5 - t * 1.8));
+          // toppen skyter opp på et tidels sekund; bunnen løfter seg når flammen slukker
+          float top = clamp(uLife * 7.0, 0.0, 1.0) * (0.82 + 0.18 * n);
+          float bottom = smoothstep(0.6, 1.0, uLife) * 1.1;
+          float width = mix(0.13, 0.42, smoothstep(0.0, 0.85, y)) * (0.7 + 0.6 * n);
+          float xd = abs(x + (n - 0.5) * 0.38 * y);
+          float body = smoothstep(width, width * 0.2, xd);
+          float vert = smoothstep(top, top - 0.28, y) * smoothstep(bottom, bottom + 0.18, y);
+          float d = body * vert * (0.5 + 0.7 * n2);
+          float temp = clamp(d * (1.3 - y * 0.95) + 0.12 * n2, 0.0, 1.0);
+          vec3 col = mix(vec3(0.55, 0.04, 0.0), vec3(1.0, 0.32, 0.02), smoothstep(0.08, 0.42, temp));
+          col = mix(col, vec3(1.0, 0.72, 0.22), smoothstep(0.42, 0.72, temp));
+          col = mix(col, vec3(1.0, 0.97, 0.86), smoothstep(0.72, 1.0, temp));
+          gl_FragColor = vec4(col * 1.7, clamp(d * 1.4, 0.0, 1.0) * uGain);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      clipping: true,
+      fog: false,
+    });
+  const FLAME_H = 8;
+  const FLAME_LIFE = 0.95; // et enkelt skudd
+  const ALT = 0.4; // når knappen holdes inne: hver halvdel brenner 0,4 s, og er av like lenge
+  const flameGeo = new THREE.PlaneGeometry(2.4, FLAME_H, 1, 1);
+  flameGeo.translate(0, FLAME_H / 2, 0);
+  const smokeDark = new THREE.SpriteMaterial({ map: smokeMat.map, color: 0x2a2624, transparent: true, opacity: 0, depthWrite: false, fog: false });
+  interface Flame {
+    mesh: THREE.Mesh;
+    mat: THREE.ShaderMaterial;
+    age: number;
+    smoke: THREE.Sprite[];
+    smokeAge: number;
+    smokeMat: THREE.SpriteMaterial;
+    x: number;
+    z: number;
+    life: number;
+  }
+  const flames: Flame[] = [];
+  for (let k = 0; k < 8; k++) {
+    const x = stage.x + 0.45;
+    const z = -8.4 + k * 2.4;
+    const unit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.45), black);
+    unit.position.set(x, stage.y + 0.16, z);
+    G.add(unit);
+    const mat = flameMat();
+    const mesh = new THREE.Mesh(flameGeo, mat);
+    mesh.position.set(x, stage.y + 0.3, z);
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    mesh.raycast = () => {};
+    G.add(mesh);
+    const sm = smokeDark.clone();
+    const smoke: THREE.Sprite[] = [];
+    for (let i = 0; i < 4; i++) {
+      const sp = new THREE.Sprite(sm);
+      sp.visible = false;
+      sp.raycast = () => {};
+      G.add(sp);
+      smoke.push(sp);
+    }
+    flames.push({ mesh, mat, age: -1, smoke, smokeAge: -1, smokeMat: sm, x, z, life: FLAME_LIFE });
+  }
+  // CO2-kanoner i hjørnene av scenen (hvite søyler)
   const smokeTex = smokeMat.map!;
   interface Jet {
     x: number;
@@ -380,17 +564,9 @@ export function buildConcert(site: ConcertSite) {
     sprites: THREE.Sprite[];
     mat: THREE.SpriteMaterial;
   }
-  const jets: Jet[] = [];
-  const makeJet = (x: number, z: number, flame: boolean) => {
-    const mat = new THREE.SpriteMaterial({
-      map: flame ? flameTex : smokeTex,
-      color: flame ? 0xffffff : 0xe8eef5,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: flame ? THREE.AdditiveBlending : THREE.NormalBlending,
-      fog: false,
-    });
+  const co2: Jet[] = [];
+  for (const z of [-stage.halfZ + 0.6, stage.halfZ - 0.6]) {
+    const mat = new THREE.SpriteMaterial({ map: smokeTex, color: 0xe8eef5, transparent: true, opacity: 0, depthWrite: false, fog: false });
     const sprites: THREE.Sprite[] = [];
     for (let k = 0; k < 7; k++) {
       const sp = new THREE.Sprite(mat);
@@ -399,24 +575,59 @@ export function buildConcert(site: ConcertSite) {
       G.add(sp);
       sprites.push(sp);
     }
-    if (flame) {
-      const unit = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.3, 0.4), black);
-      unit.position.set(x, stage.y + 0.15, z);
-      G.add(unit);
-    }
-    jets.push({ x, z, age: -1, life: flame ? 0.9 : 1.6, height: flame ? 7 : 9, sprites, mat });
+    co2.push({ x: stage.x + 0.6, z, age: -1, life: 1.6, height: 9, sprites, mat });
+  }
+  const fireCo2 = () => {
+    for (const j of co2) j.age = 0;
   };
-  for (const z of [-8.2, -5.2, 5.2, 8.2]) makeJet(stage.x + 0.4, z, true);
-  for (const z of [-stage.halfZ + 0.6, stage.halfZ - 0.6]) makeJet(stage.x + 0.6, z, false);
-  const flames = jets.filter((j) => j.life < 1);
-  const co2 = jets.filter((j) => j.life > 1);
-  const fire = (list: Jet[]) => {
-    for (const j of list) j.age = 0;
-  };
-  const updateJets = (dt: number) => {
+  const fireFlames = (which: (k: number) => boolean, life = FLAME_LIFE) =>
+    flames.forEach((f, k) => {
+      if (which(k)) {
+        f.age = 0;
+        f.life = life;
+      }
+    });
+  const updateJets = (dt: number, t: number) => {
     let glowSum = 0;
-    for (const j of jets) {
-      if (j.age < 0) continue;
+    for (const f of flames) {
+      if (f.age < 0) f.mesh.visible = false; // (oppvarmingen slår på alt én gang)
+      if (f.smokeAge < 0) for (const sp of f.smoke) sp.visible = false;
+      if (f.age >= 0) {
+        f.age += dt;
+        const u = f.age / f.life;
+        if (u >= 1) {
+          f.age = -1;
+          f.mesh.visible = false;
+        } else {
+          f.mesh.visible = true;
+          f.mat.uniforms.uLife.value = u;
+          f.mat.uniforms.uTime.value = t;
+          f.mat.uniforms.uGain.value = 1 - THREE.MathUtils.smoothstep(u, 0.8, 1);
+          glowSum += 1 - u;
+          if (u > 0.55 && f.smokeAge < 0) f.smokeAge = 0; // røyken starter når flammen slipper
+        }
+      }
+      if (f.smokeAge >= 0) {
+        f.smokeAge += dt;
+        const v = f.smokeAge / 2.4;
+        if (v >= 1) {
+          f.smokeAge = -1;
+          for (const sp of f.smoke) sp.visible = false;
+        } else {
+          f.smokeMat.opacity = 0.42 * (1 - v) * Math.min(1, v * 6);
+          f.smoke.forEach((sp, i) => {
+            sp.visible = true;
+            sp.position.set(f.x + Math.sin(i * 2.1 + v * 3) * 0.6, stage.y + FLAME_H * 0.75 + v * 4.5 + i * 0.7, f.z + Math.cos(i * 1.7) * 0.5);
+            sp.scale.setScalar(1.6 + v * 4 + i * 0.4);
+          });
+        }
+      }
+    }
+    for (const j of co2) {
+      if (j.age < 0) {
+        for (const sp of j.sprites) sp.visible = false;
+        continue;
+      }
       j.age += dt;
       const u = j.age / j.life;
       if (u >= 1) {
@@ -424,20 +635,23 @@ export function buildConcert(site: ConcertSite) {
         for (const sp of j.sprites) sp.visible = false;
         continue;
       }
-      const flame = j.life < 1;
-      const rise = Math.min(1, u * (flame ? 4 : 2.5)); // skyter fort opp, så dør den ut
-      const fade = flame ? 1 - u * u : 1 - u;
-      j.mat.opacity = (flame ? 0.95 : 0.55) * fade;
+      const rise = Math.min(1, u * 2.5);
+      j.mat.opacity = 0.55 * (1 - u);
       j.sprites.forEach((sp, k) => {
         const f = (k + 1) / j.sprites.length;
         sp.visible = true;
         sp.position.set(j.x + Math.sin(j.age * 9 + k) * 0.08, stage.y + 0.3 + j.height * rise * f, j.z);
-        sp.scale.setScalar((flame ? 0.9 + 1.4 * f : 1.2 + 2.6 * f) * (0.6 + 0.4 * rise));
+        sp.scale.setScalar((1.2 + 2.6 * f) * (0.6 + 0.4 * rise));
       });
-      if (flame) glowSum += fade;
     }
-    return glowSum / Math.max(1, flames.length);
+    return glowSum / flames.length;
   };
+  // knappen: kort trykk = alle, hold inne = annenhver
+  let holdDown = false;
+  let holdT = 0;
+  let nextAlt = 0;
+  let altOdd = false;
+  let pyroNow = false;
   const FIRE = new THREE.Color('#ff7a1a');
   const FIRE_TMP = new THREE.Color();
 
@@ -583,9 +797,24 @@ export function buildConcert(site: ConcertSite) {
       screen = t;
       if (on) for (const s of saved) s.m.map = screen ?? tex;
     },
-    /** Pyro og CO2 nå (f.eks. fra en knapp). */
+    /** Pyro og CO2 nå. */
     fire(what: 'pyro' | 'co2' = 'pyro') {
-      fire(what === 'pyro' ? flames : co2);
+      if (what === 'co2') fireCo2();
+      else {
+        fireFlames(() => true);
+        pyroNow = true;
+      }
+    },
+    /** Pyroknappen: trykket ned fyrer alle; holdes den inne, fyrer annenhver til den slippes. */
+    pyroHold(down: boolean) {
+      if (down && !holdDown) {
+        fireFlames(() => true, ALT);
+        pyroNow = true;
+        holdT = 0;
+        nextAlt = ALT;
+        altOdd = false;
+      }
+      holdDown = down;
     },
     update(t: number, drive?: Drive) {
       if (!on) return;
@@ -600,11 +829,20 @@ export function buildConcert(site: ConcertSite) {
       if (d.hype && !wasHype) hypeStart = beat;
       wasHype = d.hype;
       const drop = d.hype && beat - hypeStart < 4;
-      if (d.pyro) {
-        fire(flames);
-        if (sec % 2 === 0) fire(co2);
+      // pyro bare fra knappen; droppene i musikken gir CO2
+      if (d.pyro && sec % 2 === 0) fireCo2();
+      if (holdDown) {
+        holdT += dt;
+        if (holdT >= nextAlt) {
+          const odd = altOdd;
+          fireFlames((k) => k % 2 === (odd ? 1 : 0), ALT);
+          altOdd = !altOdd;
+          nextAlt += ALT;
+        }
       }
-      const pyroGlow = updateJets(dt);
+      current = { ...d, pyro: pyroNow }; // cinematic klipper til pyroen når knappen trykkes
+      pyroNow = false;
+      const pyroGlow = updateJets(dt, t);
       laserMix += ((d.laser ? 1 : 0) - laserMix) * (1 - Math.exp(-dt * 14));
       const lit = 1 - laserMix; // alt annet lys skrus av mens laserne går
       // blindere smeller på 1-slaget i kraftige partier, på droppet og når et kraftig parti starter

@@ -21,8 +21,12 @@ interface Shot {
   /** Synsfelt i grader (objektivet): lavt = tele, høyt = vidvinkel. */
   fov: number;
   shake?: number;
-  /** Bane rundt et punkt i stedet for from/to: radius, høyde, startvinkel og hvor langt den går. */
-  orbit?: { r: number; h: number; sweep: number };
+  /** Bane rundt et punkt i stedet for from/to: radius, høyde, hvor langt den går og (valgfritt) sentrum. */
+  orbit?: { r: number; h: number; sweep: number; center?: [number, number] };
+  /** Kameraet ruller sakte fra side til side (radianer). */
+  roll?: number;
+  /** Helikopterkamera (vignett og «LIVE»-merking i bildet). */
+  heli?: boolean;
   kind?: 'drop' | 'laser';
 }
 
@@ -39,8 +43,13 @@ const SHOTS: Shot[] = [
   { name: 'tele fra miksebua', from: [-4, 3.6, -0.3], to: [-4, 3.6, 0.6], look: [36, 3.4, -0.5], lookTo: [36, 3.4, 0.8], fov: 14, shake: 0.01 },
   { name: 'tele på trussen', from: [24, 4.5, 17], to: [24, 4.6, 15], look: [33, 8.6, -2], lookTo: [33, 8.6, 3], fov: 20 },
   { name: 'over skulderen', from: [8, 1.95, -4.2], to: [9.5, 1.95, -3.4], look: [36, 4.6, 0], fov: 58, shake: 0.05 },
-  { name: 'helikopter', from: [0, 0, 0], to: [0, 0, 0], look: [0, 5, 0], fov: 30, shake: 0.35, orbit: { r: 105, h: 48, sweep: 0.55 } },
-  { name: 'helikopter lavt', from: [0, 0, 0], to: [0, 0, 0], look: [8, 6, 0], fov: 42, shake: 0.25, orbit: { r: 68, h: 24, sweep: 0.7 } },
+  // helikopteret langt unna og høyt oppe, med langt tele (som et nyhetshelikopter)
+  { name: 'helikopter', from: [0, 0, 0], to: [0, 0, 0], look: [0, 4, 0], fov: 15, shake: 0.9, orbit: { r: 320, h: 170, sweep: 0.35 }, heli: true },
+  { name: 'helikopter lavere', from: [0, 0, 0], to: [0, 0, 0], look: [6, 6, 0], fov: 22, shake: 0.6, orbit: { r: 190, h: 85, sweep: 0.45 }, heli: true },
+  // aftermovie: kameraet sirkler sakte i publikum og ruller litt fra side til side
+  { name: 'sirkel i publikum', from: [0, 0, 0], to: [0, 0, 0], look: [36, 5.5, 0], fov: 70, shake: 0.03, roll: 0.14, orbit: { r: 5, h: 2.6, sweep: 1.4, center: [6, 0] } },
+  // rett over publikum, snurrer sakte
+  { name: 'snurr over publikum', from: [0, 0, 0], to: [0, 0, 0], look: [8, 0, 0.5], fov: 58, roll: 0.0, orbit: { r: 1.2, h: 13, sweep: 1.6, center: [8, 0] }, kind: 'laser' },
   { name: 'pyro', from: [23, 2.4, -10], to: [24.5, 2.6, -8], look: [33, 4.5, -5], fov: 45, kind: 'drop' },
   { name: 'total fra siden', from: [10, 6.5, 18], to: [16, 6.5, 18], look: [32, 3, -2], fov: 55, kind: 'drop' },
 ];
@@ -66,7 +75,13 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
     const s = SHOTS[shot];
     len = kind === 'drop' ? 8 : s.orbit ? 16 : [8, 12, 16][Math.floor(rnd() * 3)];
     a0 = rnd() * Math.PI * 2;
+    history.push(shot);
+    if (history.length > 50) history.shift();
+    hpos = history.length - 1;
   };
+  // klippene brukeren har bladd i (◀ ▶)
+  const history: number[] = [];
+  let hpos = -1;
   const p = new THREE.Vector3();
   const q = new THREE.Vector3();
   const tgt = new THREE.Vector3();
@@ -74,6 +89,26 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
   return {
     get name() {
       return SHOTS[shot].name;
+    },
+    /** Helikopterkamera akkurat nå (for vignett og «LIVE»-merking). */
+    get heli() {
+      return !!SHOTS[shot].heli;
+    },
+    /** Bla mellom klippene: −1 tilbake til forrige, +1 til et nytt (eller fram igjen i historikken). */
+    step(dir: number, beat: number) {
+      if (dir < 0 && hpos > 0) {
+        hpos--;
+        shot = history[hpos];
+      } else if (dir > 0 && hpos < history.length - 1) {
+        hpos++;
+        shot = history[hpos];
+      } else if (dir > 0) {
+        cut(beat);
+        return;
+      } else return;
+      start = beat;
+      len = SHOTS[shot].orbit ? 16 : 12;
+      a0 = rnd() * Math.PI * 2;
     },
     start(beat: number, camera: THREE.PerspectiveCamera) {
       baseFov = camera.fov;
@@ -100,7 +135,8 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
       if (s.orbit) {
         // helikopteret sirkler med jevn fart rundt teltet
         const a = a0 + s.orbit.sweep * lin;
-        p.set(Math.cos(a) * s.orbit.r, s.orbit.h, Math.sin(a) * s.orbit.r);
+        const [cx, cz] = s.orbit.center ?? [0, 0];
+        p.set(cx + Math.cos(a) * s.orbit.r, s.orbit.h, cz + Math.sin(a) * s.orbit.r);
       } else p.set(...s.from).lerp(q.set(...s.to), u);
       tgt.set(...s.look);
       if (s.lookTo) tgt.lerp(tgt2.set(...s.lookTo), u);
@@ -114,6 +150,8 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
       toWorld(p.x, p.y, p.z, camera.position);
       toWorld(tgt.x, tgt.y, tgt.z, target);
       camera.lookAt(target);
+      if (s.roll) camera.rotateZ(Math.sin(t * 0.55) * s.roll); // ruller sakte fra side til side
+      if (s.orbit && s.orbit.r < 3) camera.rotateZ(a0 + lin * 1.2); // snurrer rundt seg selv
       if (Math.abs(camera.fov - s.fov) > 0.01) {
         camera.fov = s.fov;
         camera.updateProjectionMatrix();
