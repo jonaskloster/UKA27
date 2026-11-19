@@ -285,6 +285,10 @@ export class Aftermovie {
    * Pyroen holdes inne nå (data/aftermovie.json, f.eks. et par sekunder fra droppet ved 55 s), når det er
    * samme video og den spilles.
    */
+  /** Satt i update(): alle flammekasterne skal fyre ett skudd nå (data/aftermovie.json, «pyro_alle»). */
+  pyroShot = false;
+  private shotT = 0;
+
   get pyroHold() {
     if (!this.playing || Math.abs(this.video.duration - known.duration) >= 0.6) return false;
     const t = this.video.currentTime - (this.ctx?.outputLatency ?? 0);
@@ -294,6 +298,14 @@ export class Aftermovie {
   /** Gir showet takt, styrke og farge for øyeblikket videoen er på. */
   update(dt: number): Drive {
     this.t += dt;
+    {
+      // ett skudd fra alle når videoen passerer tidene i «pyro_alle» (litt før, så flammene står oppe på tiden)
+      const t = this.video.currentTime;
+      if (t < this.shotT - 0.5) this.shotT = t; // spolt tilbake
+      const same = Math.abs(this.video.duration - known.duration) < 0.6;
+      this.pyroShot = this.playing && same && known.pyro_alle.some((a) => a - 0.06 > this.shotT && a - 0.06 <= t);
+      this.shotT = t;
+    }
     this.sampleFrame();
     const tint = this.hasTint ? this.tint : null;
     const c = this.cues;

@@ -358,7 +358,6 @@ export function buildDodensDal() {
   const drape = new THREE.MeshStandardMaterial({ color: '#0b0b0d', roughness: 1 });
   const barrier = new THREE.MeshStandardMaterial({ color: '#d9dcdf', roughness: 0.4, metalness: 0.5 });
   const barWood = new THREE.MeshStandardMaterial({ color: '#4a2f22', roughness: 0.5 });
-  const deck = new THREE.MeshStandardMaterial({ color: '#7d8187', roughness: 0.7 });
   // svart gulv i hele teltet
   ibox(floorMat, x0 + 0.2, z0 + 0.2, x1 - 0.2, z1 - 0.2, 0, 0.03);
   // grunn scene i bakenden
@@ -391,7 +390,7 @@ export function buildDodensDal() {
   }
   // bass på gulvet foran scenen, under line arrayene
   for (const z of [-paZ, paZ]) ibox(black, sx0 - 1.4, z - 1.1, sx0 + 0.2, z + 1.1, 0, 1.2);
-  // frontgjerde, miksebu midt i salen, to barer langs sideveggene og rullestolpodium med rampe
+  // frontgjerde, miksebu midt i salen og to barer langs sideveggene
   ibox(barrier, 29.6, -sz - 2, 29.75, sz + 2, 0, 1.15);
   ibox(black, -6, -3.2, 0, 3.2, 0, 1.0);
   ibox(black, -5.6, -2.6, -4.6, 2.6, 1.0, 2.0);
@@ -400,19 +399,8 @@ export function buildDodensDal() {
     ibox(barWood, -30, zc - 0.4, -8, zc + 0.4, 0, 1.08);
     ibox(black, -30, zc - 0.45, -8, zc + 0.45, 1.08, 1.12);
   }
-  ibox(deck, 8, 11, 15, 16.5, 0, 1.0);
-  ibox(barrier, 8, 10.95, 15, 11.05, 1.0, 2.1);
-  ibox(barrier, 7.95, 11, 8.05, 16.5, 1.0, 2.1);
-  ibox(barrier, 8, 16.45, 15, 16.55, 1.0, 2.1);
   for (const [m, l] of ib) I.add(instBoxes(l, m));
   for (const [m, l] of ic) I.add(instCyl(l, m, 16));
-  {
-    // rampe ned fra podiet
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.08, 1.4), deck);
-    ramp.position.set(4.0, 0.5, 15.6);
-    ramp.rotation.z = Math.atan2(1.0, 8.0);
-    I.add(ramp);
-  }
   const leds: THREE.MeshStandardMaterial[] = [];
   const led = () => {
     const m = ledImageMaterial(visualUrl, 128, 72, 1.0, 1.3);
@@ -463,8 +451,6 @@ export function buildDodensDal() {
       [-31, 17.2, -7, 20], // barene langs sideveggene
       [-31, -20, -7, -17.2],
       [-6.6, -3.8, 0.6, 3.8], // miksebua
-      [7.4, 10.4, 15.6, 17.1], // rullestolpodiet og rampa
-      [-0.3, 14.6, 8, 16.6],
     ],
     stage: { x: sx0, y: 1.6, halfZ: sz },
     rigY: eave + 1.1, // trussen over scenen

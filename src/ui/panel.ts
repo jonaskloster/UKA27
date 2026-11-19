@@ -81,6 +81,26 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 const fmt = (n: number) => n.toLocaleString('nb-NO');
 
+const FS_ICON =
+  '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+
+/** Fullskjerm for hele siden (med Safari-varianten). */
+async function setFullscreen(on: boolean) {
+  const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  const doc = document as Document & { webkitExitFullscreen?: () => void; webkitFullscreenElement?: Element };
+  try {
+    if (on && !(document.fullscreenElement || doc.webkitFullscreenElement)) {
+      if (el.requestFullscreen) await el.requestFullscreen();
+      else el.webkitRequestFullscreen?.();
+    } else if (!on && (document.fullscreenElement || doc.webkitFullscreenElement)) {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else doc.webkitExitFullscreen?.();
+    }
+  } catch {
+    /* nektet av nettleseren (f.eks. ikke fra et klikk): omvisningen går uansett */
+  }
+}
+
 export function createUI(opts: UIOptions) {
   const side = document.createElement('aside');
   side.className = 'side';
@@ -98,7 +118,10 @@ export function createUI(opts: UIOptions) {
         <b>Dødens dal</b><span>Konserttelt · 6&nbsp;400 plasser</span>
       </button>
     </nav>
-    <button class="tour-btn" data-tour><b>▶ Omvisning</b><span>Fra Samfundet med drone inn i konserten · 30 s</span></button>
+    <div class="tour-row">
+      <button class="tour-btn" data-tour><b>▶ Omvisning</b><span>Forbi Trafon og Samfundet med drone inn i konserten · 30 s</span></button>
+      <button class="tour-fs-start" data-tour-fs title="Omvisning i fullskjerm" aria-label="Omvisning i fullskjerm">${FS_ICON}</button>
+    </div>
 
     <section data-place-panel="samfundet">
       <div class="modes" role="tablist">
@@ -221,16 +244,60 @@ export function createUI(opts: UIOptions) {
   }
   side.querySelector<HTMLButtonElement>('[data-cine]')!.onclick = () => opts.onCinematic();
   side.querySelector<HTMLButtonElement>('[data-tour]')!.onclick = () => opts.onTour();
-  // omvisningen: svart åpning, tittel og navneskilt nederst (over kinoformatet)
+  // fullskjerm: starter omvisningen i fullskjerm (hele siden, så overlegget og panelet følger med)
+  side.querySelector<HTMLButtonElement>('[data-tour-fs]')!.onclick = () => {
+    void setFullscreen(true);
+    if (!document.body.classList.contains('touring')) opts.onTour();
+  };
+  // omvisningen: svart åpning, UKA-logoen og navneskilt nederst (over kinoformatet). Logoen er tegnet etter
+  // logofila (2000 × 561 piksler, samme mål som UKA-skiltet i Dødens dal): bokstavene slår inn én etter én,
+  // et lysglimt går over dem, og når logoen forsvinner flyr kameraet «gjennom» den.
   const tourEl = document.createElement('div');
   tourEl.className = 'tour hidden';
   tourEl.innerHTML = `
     <div class="tour-black"></div>
-    <div class="tour-title"><small>UKA-27</small><h2>Studentersamfundet</h2><p>i Trondhjem</p></div>
-    <div class="tour-lower"><b>Dødens dal</b><span>UKAs konserttelt · 6&nbsp;400 plasser</span></div>
+    <div class="tour-logo">
+      <svg viewBox="-40 -40 2080 641" aria-label="UKA">
+        <defs>
+          <clipPath id="uka-clip">
+            <path d="M0 0H244V250A30 30 0 0 0 304 250V0H549V280A274.5 274.5 0 0 1 0 280Z"/>
+            <path d="M609 0H855V185L968 0H1229L1062 280L1229 561H968L855 376V561H609Z"/>
+            <path d="M1454 0H1805L2000 561H1724L1629 282L1535 561H1259Z"/>
+          </clipPath>
+          <linearGradient id="uka-shine" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+            <stop offset="0.5" stop-color="#fff" stop-opacity="0.85"/>
+            <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g class="uka-letters">
+          <path class="l" d="M0 0H244V250A30 30 0 0 0 304 250V0H549V280A274.5 274.5 0 0 1 0 280Z"/>
+          <path class="l" d="M609 0H855V185L968 0H1229L1062 280L1229 561H968L855 376V561H609Z"/>
+          <path class="l" d="M1454 0H1805L2000 561H1724L1629 282L1535 561H1259Z"/>
+        </g>
+        <g clip-path="url(#uka-clip)"><rect class="uka-shine" x="-700" y="-40" width="520" height="641" fill="url(#uka-shine)" transform="skewX(-18)"/></g>
+      </svg>
+      <p>UKA-27 · Trondheim</p>
+    </div>
+    <div class="tour-lower" data-lower="trafon"><small>UKAs hovedkvarter</small><b>Trafon</b><span>Kontorer, øvingsrom og lager – her planlegges og styres UKA</span></div>
+    <div class="tour-lower" data-lower="samfundet"><small>Elgeseter gate 1</small><b>Studentersamfundet</b><span>Verdens åttende største nattklubb · her skjer revyen, konsertene og festene</span></div>
+    <div class="tour-lower dal" data-lower="dal"><b>Dødens dal</b><span>UKAs konserttelt · 6&nbsp;400 plasser</span></div>
+    <button class="tour-fs" data-fs>${FS_ICON}<span>Fullskjerm</span></button>
     <p class="tour-skip">Klikk eller trykk Esc for å ta over kameraet</p>`;
   document.body.appendChild(tourEl);
   const tourBlack = tourEl.querySelector<HTMLElement>('.tour-black')!;
+  const tourLowers = tourEl.querySelectorAll<HTMLElement>('.tour-lower');
+  const fsBtn = tourEl.querySelector<HTMLButtonElement>('[data-fs]')!;
+  fsBtn.onclick = (e) => {
+    e.stopPropagation(); // ikke ta over kameraet
+    void setFullscreen(!document.fullscreenElement);
+  };
+  const syncFs = () => {
+    const on = !!document.fullscreenElement;
+    fsBtn.querySelector('span')!.textContent = on ? 'Avslutt fullskjerm' : 'Fullskjerm';
+    fsBtn.classList.toggle('on', on);
+  };
+  document.addEventListener('fullscreenchange', syncFs);
   let tourBlackNow = -1;
   side.querySelectorAll<HTMLButtonElement>('[data-cstep]').forEach((b) => (b.onclick = () => opts.onCineStep(Number(b.dataset.cstep))));
   // cinematic: kinoformat (svarte striper oppe og nede) og «LIVE»-merking i helikopterklippene
@@ -330,13 +397,16 @@ export function createUI(opts: UIOptions) {
     setTour(on: boolean) {
       tourEl.classList.toggle('hidden', !on);
       document.body.classList.toggle('touring', on);
-      if (!on) tourEl.classList.remove('show-title', 'show-lower');
+      if (!on) {
+        tourEl.classList.remove('show-logo');
+        tourLowers.forEach((el) => el.classList.remove('on'));
+      }
     },
-    setTourFrame(f: { black: number; title: boolean; lower: boolean }) {
+    setTourFrame(f: { black: number; logo: boolean; lower: string | null }) {
       const b = Math.round(f.black * 100) / 100;
       if (b !== tourBlackNow) tourBlack.style.opacity = String((tourBlackNow = b));
-      tourEl.classList.toggle('show-title', f.title);
-      tourEl.classList.toggle('show-lower', f.lower);
+      tourEl.classList.toggle('show-logo', f.logo);
+      tourLowers.forEach((el) => el.classList.toggle('on', el.dataset.lower === f.lower));
     },
     /** Cinematic-knappens tilstand. */
     setCinematic(on: boolean) {

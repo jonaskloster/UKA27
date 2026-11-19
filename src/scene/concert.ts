@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { beamGeometry, beamMaterial, instancedBeamMaterial, type TentClip } from './beams';
 import visualUrl from '../assets/led-visual.png';
+import ukaLogoUrl from '../assets/uka-logo.png';
 
 /*
  * Konsertmodus i Dødens dal: fullt telt, lys og visuals i takt med musikken (128 slag i minuttet).
@@ -525,12 +526,24 @@ export function buildConcert(site: ConcertSite) {
   // ---------- pyro (flammekastere) og CO2 langs scenekanten ----------
   // Pyroen går bare når man trykker på knappen: et kort trykk fyrer alle åtte, og holder man inne, fyrer
   // annenhver (partall, oddetall, partall …). Hver flamme er en flate som alltid vender mot kameraet
-  // (rundt loddaksen) og tegnes i en egen skyggelegger: urolig flammesøyle med hvit-gul kjerne nederst og
-  // oransje og rødt oppover, som skyter opp, flakker og løfter seg av når den slukker, og etterlater en
-  // sky av mørk røyk. CO2-kanonene i hjørnene går fortsatt på droppene i musikken.
+  // (rundt loddaksen) og tegnes i en egen skyggelegger. Som flammene i aftermovien (f.eks. 73,1 s og 59,8 s):
+  // smal stråle fra dysen som vider seg litt ut oppover, hvit-gul kjerne og frynsete oransje kanter. Mens
+  // ventilen er åpen står søylen; når den stenger, slipper bunnen dysen og stiger fortere og fortere opp til
+  // toppen (som selv fortsetter litt opp), så det til slutt bare er en kort, kjøligere tunge igjen øverst som
+  // brenner ut og etterlater en sky av mørk røyk. CO2-kanonene i hjørnene går fortsatt på droppene i musikken.
+  const FLAME_H = 11; // flaten; søylen står ca. 9,5 m, og det som slipper stiger et stykke til
+  const FLAME_BURN = 0.7; // et enkelt skudd: ventilen står åpen 0,7 s
+  const FLAME_REL = 0.55; // fra ventilen stenger til bunnen har nådd toppen og flammen er borte
   const flameMat = () =>
     new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uLife: { value: 0 }, uSeed: { value: Math.random() * 10 }, uGain: { value: 0 } },
+      uniforms: {
+        uTime: { value: 0 },
+        uAge: { value: 0 },
+        uBurn: { value: 1 },
+        uRel: { value: FLAME_REL },
+        uSeed: { value: Math.random() * 10 },
+        uGain: { value: 0 },
+      },
       vertexShader: /* glsl */ `
         #include <common>
         #include <clipping_planes_pars_vertex>
@@ -546,7 +559,9 @@ export function buildConcert(site: ConcertSite) {
         }`,
       fragmentShader: /* glsl */ `
         uniform float uTime;
-        uniform float uLife;
+        uniform float uAge; // s siden ventilen åpnet
+        uniform float uBurn; // s ventilen står åpen
+        uniform float uRel; // s fra ventilen stenger til flammen er borte
         uniform float uSeed;
         uniform float uGain;
         varying vec2 vUv;
@@ -569,19 +584,29 @@ export function buildConcert(site: ConcertSite) {
           float t = uTime * 3.2;
           float n = fbm(vec2(x * 4.0 + uSeed, y * 3.0 - t));
           float n2 = fbm(vec2(x * 9.0 - uSeed, y * 6.5 - t * 1.8));
-          // toppen skyter opp på et tidels sekund; bunnen løfter seg når flammen slukker
-          float top = clamp(uLife * 7.0, 0.0, 1.0) * (0.82 + 0.18 * n);
-          float bottom = smoothstep(0.6, 1.0, uLife) * 1.1;
-          float width = mix(0.13, 0.42, smoothstep(0.0, 0.85, y)) * (0.7 + 0.6 * n);
-          float xd = abs(x + (n - 0.5) * 0.38 * y);
+          // ventilen åpen: toppen skyter opp på ca. 0,15 s
+          float up = clamp(uAge / 0.15, 0.0, 1.0);
+          up = 1.0 - (1.0 - up) * (1.0 - up);
+          // ventilen stengt: r går fra 0 til 1 mens det som er igjen brenner opp
+          float r = clamp((uAge - uBurn) / uRel, 0.0, 1.0);
+          // toppen fortsetter litt opp etter at ventilen er stengt
+          float top = (0.86 + 0.1 * r) * up * (0.86 + 0.14 * n);
+          // bunnen slipper dysen og stiger fortere og fortere, til den når toppen; frynsete underkant
+          float bottom = (0.86 + 0.1 * r) * pow(r, 1.5) * 1.04 + (n2 - 0.5) * 0.12 * r;
+          // smal stråle fra dysen, som vider seg litt ut oppover; det som slipper blåser seg litt opp
+          float width = mix(0.04, 0.36, smoothstep(0.02, 0.8, y)) * (0.75 + 0.5 * n) * (1.0 + 0.4 * r);
+          float xd = abs(x + (n - 0.5) * 0.34 * y);
           float body = smoothstep(width, width * 0.2, xd);
-          float vert = smoothstep(top, top - 0.28, y) * smoothstep(bottom, bottom + 0.18, y);
-          float d = body * vert * (0.5 + 0.7 * n2);
-          float temp = clamp(d * (1.3 - y * 0.95) + 0.12 * n2, 0.0, 1.0);
+          float vert = smoothstep(top, top - 0.24, y) * smoothstep(bottom - 0.02, bottom + 0.2, y);
+          float d = body * vert * (0.6 + 0.6 * n2);
+          // hvit-gul kjerne langt opp (som i aftermovien), oransje i kantene og øverst; det som slipper
+          // kjøles ned mot oransje og rødt
+          float temp = clamp(d * (1.45 - y * 0.7) + 0.12 * n2, 0.0, 1.0) * (1.0 - 0.45 * r);
           vec3 col = mix(vec3(0.55, 0.04, 0.0), vec3(1.0, 0.32, 0.02), smoothstep(0.08, 0.42, temp));
           col = mix(col, vec3(1.0, 0.72, 0.22), smoothstep(0.42, 0.72, temp));
           col = mix(col, vec3(1.0, 0.97, 0.86), smoothstep(0.72, 1.0, temp));
-          gl_FragColor = vec4(col * 1.7, clamp(d * 1.4, 0.0, 1.0) * uGain);
+          float fade = 1.0 - smoothstep(0.82, 1.0, r); // den siste tungen brenner ut helt til slutt
+          gl_FragColor = vec4(col * 1.7, clamp(d * 1.4, 0.0, 1.0) * fade * uGain);
         }`,
       transparent: true,
       depthWrite: false,
@@ -590,22 +615,25 @@ export function buildConcert(site: ConcertSite) {
       clipping: true,
       fog: false,
     });
-  const FLAME_H = 8;
-  const FLAME_LIFE = 0.95; // et enkelt skudd
   const ALT = 0.4; // når knappen holdes inne: hver halvdel brenner 0,4 s, og er av like lenge
   const flameGeo = new THREE.PlaneGeometry(2.4, FLAME_H, 1, 1);
   flameGeo.translate(0, FLAME_H / 2, 0);
   const smokeDark = new THREE.SpriteMaterial({ map: smokeMat.map, color: 0x2a2624, transparent: true, opacity: 0, depthWrite: false, fog: false });
-  interface Flame {
+  /** Ett skudd fra en flammekaster. Hver har to, så den forrige får brenne ut mens den neste skyter opp. */
+  interface Shot {
     mesh: THREE.Mesh;
     mat: THREE.ShaderMaterial;
     age: number;
+    /** Hvor lenge ventilen står åpen (s). */
+    burn: number;
+  }
+  interface Flame {
+    shots: Shot[];
     smoke: THREE.Sprite[];
     smokeAge: number;
     smokeMat: THREE.SpriteMaterial;
     x: number;
     z: number;
-    life: number;
   }
   const flames: Flame[] = [];
   for (let k = 0; k < 8; k++) {
@@ -614,13 +642,17 @@ export function buildConcert(site: ConcertSite) {
     const unit = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.45), black);
     unit.position.set(x, stage.y + 0.16, z);
     G.add(unit);
-    const mat = flameMat();
-    const mesh = new THREE.Mesh(flameGeo, mat);
-    mesh.position.set(x, stage.y + 0.3, z);
-    mesh.frustumCulled = false;
-    mesh.visible = false;
-    mesh.raycast = () => {};
-    G.add(mesh);
+    const shots: Shot[] = [];
+    for (let i = 0; i < 2; i++) {
+      const mat = flameMat();
+      const mesh = new THREE.Mesh(flameGeo, mat);
+      mesh.position.set(x, stage.y + 0.3, z);
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      mesh.raycast = () => {};
+      G.add(mesh);
+      shots.push({ mesh, mat, age: -1, burn: FLAME_BURN });
+    }
     const sm = smokeDark.clone();
     const smoke: THREE.Sprite[] = [];
     for (let i = 0; i < 4; i++) {
@@ -630,7 +662,7 @@ export function buildConcert(site: ConcertSite) {
       G.add(sp);
       smoke.push(sp);
     }
-    flames.push({ mesh, mat, age: -1, smoke, smokeAge: -1, smokeMat: sm, x, z, life: FLAME_LIFE });
+    flames.push({ shots, smoke, smokeAge: -1, smokeMat: sm, x, z });
   }
   // CO2-kanoner i hjørnene av scenen (hvite søyler)
   const smokeTex = smokeMat.map!;
@@ -659,32 +691,38 @@ export function buildConcert(site: ConcertSite) {
   const fireCo2 = () => {
     for (const j of co2) j.age = 0;
   };
-  const fireFlames = (which: (k: number) => boolean, life = FLAME_LIFE) =>
+  const fireFlames = (which: (k: number) => boolean, burn = FLAME_BURN) =>
     flames.forEach((f, k) => {
-      if (which(k)) {
-        f.age = 0;
-        f.life = life;
-      }
+      if (!which(k)) return;
+      // et ledig skudd, ellers det som har kommet lengst
+      const s = f.shots.find((s) => s.age < 0) ?? f.shots.reduce((a, b) => (a.age > b.age ? a : b));
+      s.age = 0;
+      s.burn = burn;
     });
   const updateJets = (dt: number, t: number) => {
     let glowSum = 0;
     for (const f of flames) {
-      if (f.age < 0) f.mesh.visible = false; // (oppvarmingen slår på alt én gang)
       if (f.smokeAge < 0) for (const sp of f.smoke) sp.visible = false;
-      if (f.age >= 0) {
-        f.age += dt;
-        const u = f.age / f.life;
-        if (u >= 1) {
-          f.age = -1;
-          f.mesh.visible = false;
-        } else {
-          f.mesh.visible = true;
-          f.mat.uniforms.uLife.value = u;
-          f.mat.uniforms.uTime.value = t;
-          f.mat.uniforms.uGain.value = 1 - THREE.MathUtils.smoothstep(u, 0.8, 1);
-          glowSum += 1 - u;
-          if (u > 0.55 && f.smokeAge < 0) f.smokeAge = 0; // røyken starter når flammen slipper
+      for (const s of f.shots) {
+        if (s.age < 0) {
+          s.mesh.visible = false; // (oppvarmingen slår på alt én gang)
+          continue;
         }
+        s.age += dt;
+        if (s.age >= s.burn + FLAME_REL) {
+          s.age = -1;
+          s.mesh.visible = false;
+          continue;
+        }
+        s.mesh.visible = true;
+        const u = s.mat.uniforms;
+        u.uAge.value = s.age;
+        u.uBurn.value = s.burn;
+        u.uTime.value = t;
+        u.uGain.value = 1;
+        const r = Math.max(0, (s.age - s.burn) / FLAME_REL); // 0 mens ventilen er åpen, så opp mot 1
+        glowSum += 0.7 * Math.min(1, s.age / 0.15) * (1 - r);
+        if (r > 0.6 && f.smokeAge < 0) f.smokeAge = 0; // røyken starter når det siste brenner ut oppe
       }
       if (f.smokeAge >= 0) {
         f.smokeAge += dt;
@@ -696,7 +734,7 @@ export function buildConcert(site: ConcertSite) {
           f.smokeMat.opacity = 0.42 * (1 - v) * Math.min(1, v * 6);
           f.smoke.forEach((sp, i) => {
             sp.visible = true;
-            sp.position.set(f.x + Math.sin(i * 2.1 + v * 3) * 0.6, stage.y + FLAME_H * 0.75 + v * 4.5 + i * 0.7, f.z + Math.cos(i * 1.7) * 0.5);
+            sp.position.set(f.x + Math.sin(i * 2.1 + v * 3) * 0.6, stage.y + FLAME_H * 0.8 + v * 4.5 + i * 0.7, f.z + Math.cos(i * 1.7) * 0.5);
             sp.scale.setScalar(1.6 + v * 4 + i * 0.4);
           });
         }
@@ -743,6 +781,31 @@ export function buildConcert(site: ConcertSite) {
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   const img = new Image();
   img.src = visualUrl;
+  // UKA-logoen (røde bokstaver på hvitt) beskåret og gjort om til lysende rødt på gjennomsiktig
+  let logo: HTMLCanvasElement | null = null;
+  const logoImg = new Image();
+  logoImg.onload = () => {
+    const src = { x: 12, y: 15, w: 118, h: 33 };
+    const k = 4;
+    const c = document.createElement('canvas');
+    c.width = src.w * k;
+    c.height = src.h * k;
+    const g = c.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(logoImg, src.x, src.y, src.w, src.h, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height);
+    const px = d.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const t = Math.min(1, Math.max(0, (255 - px[i + 1]) / 235)) * (px[i + 3] / 255);
+      px[i] = 240;
+      px[i + 1] = 32;
+      px[i + 2] = 44;
+      px[i + 3] = Math.round(255 * t);
+    }
+    g.putImageData(d, 0, 0);
+    logo = c;
+  };
+  logoImg.src = ukaLogoUrl;
   const saved = site.leds.map((m) => ({ m, map: m.map, ei: m.emissiveIntensity }));
   let drawn = -1;
   const drawVisual = (beat: number, kick: number, color: THREE.Color) => {
@@ -759,19 +822,13 @@ export function buildConcert(site: ConcertSite) {
       ctx.drawImage(img, -off, 0, w, 144);
       ctx.drawImage(img, w - off, 0, w, 144);
     } else if (mode === 1) {
-      // UKA 27, som pulserer på slagene
-      const s = 1 + 0.08 * kick;
-      ctx.save();
-      ctx.translate(128, 76);
-      ctx.scale(s, s);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = '900 64px "Arial Black", "Helvetica Neue", Arial, sans-serif';
-      ctx.fillStyle = '#e8202f';
-      ctx.fillText('UKA', -30, 0);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText('27', 78, 0);
-      ctx.restore();
+      // UKA-logoen, som pulserer på slagene
+      if (logo) {
+        const s = 1 + 0.08 * kick;
+        const w = 200 * s;
+        const h = (w * logo.height) / logo.width;
+        ctx.drawImage(logo, 128 - w / 2, 72 - h / 2, w, h);
+      }
     } else {
       // spektrum
       const n = 24;

@@ -298,6 +298,11 @@ def in_samfundet(x, z, buf=4.0):
             if point_in_poly(x, z, o) or min(seg_dist(x, z, o[k - 1], o[k]) for k in range(len(o))) < buf: return True
     return False
 
+# Enkeltbygg fra 2014-modellen som ikke står der lenger (x0, x1, z0, z1 for tyngdepunktet)
+FJERN = [
+    (-1.5, 4.5, -25.3, -21.8),  # lav boks på plassen foran hovedinngangen
+]
+
 b_tris = []  # trekanter i prosjektkoordinater
 removed = kept = 0
 for _, V, P in objects:
@@ -332,6 +337,8 @@ for _, V, P in objects:
         cx = sum(pp[k][0] for k in vs) / len(vs); cz = sum(pp[k][2] for k in vs) / len(vs)
         if not (X0 <= cx <= X1 and Z0 <= cz <= Z1): continue
         if sum(in_samfundet(pp[k][0], pp[k][2]) for k in vs) > 0.5 * len(vs):
+            removed += 1; continue
+        if any(xa <= cx <= xb and za <= cz <= zb for xa, xb, za, zb in FJERN):
             removed += 1; continue
         kept += 1
         ymin = min(pp[k][1] for k in vs)

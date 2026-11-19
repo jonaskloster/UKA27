@@ -3,7 +3,11 @@ import * as THREE from 'three';
 /*
  * Omvisningen: én sammenhengende kameratur fra Samfundet til konserten i Dødens dal.
  *
- *  1. Svart bilde som toner opp, tittelen «Studentersamfundet», og kameraet sirkler rundt bygget.
+ *  1. Innledningen (de første ca. 14 sekundene): svart bilde som toner opp, over hustakene sørvest for
+ *     Trafon mens UKA-logoen kommer opp, en rolig halvsirkel rundt Trafon (med navnet nederst), så
+ *     bortover i høyden til Samfundet (med navnet nederst), rundt rotunden og opp
+ *     til punktet der flyturen begynner. Banen ender i samme punkt, retning og fart som den gamle sirklingen
+ *     rundt Samfundet gjorde, så resten av turen er som før.
  *  2. Kameraet tar av som en drone: opp over taket, i full fart over byen og ned mot teltet. Aftermovien
  *     har gått hele tiden, dempet og langt unna; den blir høyere og klarere jo nærmere teltet dronen er
  *     (lytteren i aftermovie.ts gjør det av seg selv ut fra kameraets plass).
@@ -20,13 +24,16 @@ import * as THREE from 'three';
 
 type ToWorld = (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3;
 
+/** Navnet nederst i bildet: Trafon, Samfundet eller teltet. */
+export type TourLower = 'trafon' | 'samfundet' | 'dal' | null;
+
 export interface TourFrame {
   /** Svart over bildet, 0–1 (åpningen). */
   black: number;
-  /** Tittelen på Samfundet. */
-  title: boolean;
-  /** Navnet på teltet nederst i bildet under innflygningen. */
-  lower: boolean;
+  /** UKA-logoen over bildet (i starten). */
+  logo: boolean;
+  /** Navnet nederst i bildet. */
+  lower: TourLower;
   /** Dronen er inne i teltet akkurat nå (droppet). */
   drop: boolean;
   /** Turen er ferdig: cinematic tar over. */
@@ -41,7 +48,7 @@ const ENTRY_MIN = 20;
  * FPV-flyturen inne i teltet (teltets koordinater), fra porten: lavt over publikum mot scenen, krengende sving
  * opp langs høyre side, sveip foran scenen mens kameraet snur seg mot publikum, baklengs og lavt tilbake over
  * publikum mot scenen, og opp til et høyt totalbilde. Banen holder seg over hodene (≥ 2,9 m over publikum),
- * under lysradene i taket, unna miksebua, rullestolpodiet, line arrayene og frontgjerdet.
+ * under lysradene i taket, unna miksebua, line arrayene og frontgjerdet.
  * `look`: hvor kameraet ser fra dette punktet: framover langs banen, mot scenen eller mot publikum.
  */
 type Look = 'ahead' | 'stage' | 'crowd';
@@ -67,7 +74,37 @@ const CUT_AFTER = 5;
 const EXTRA = 2;
 const FPV_DT = 1 / 120;
 
-export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWorld }) {
+/*
+ * Innledningen (verdens koordinater: x nord, z øst, y opp). Rolig: start høyt og langt unna, over husene
+ * nordøst for Trafon (ca. 200 m unna), gli ned mot den, en kort bue (ca. 90°) rundt sørsiden mens kameraet
+ * ser på huset, og videre i høyden mot Samfundet, forbi sørsiden, rundt rotunden og opp til der flyturen
+ * begynner (det punktet legges til i start()). Bygg og terreng langs innflygningen er under ca. 22 m.
+ */
+const INTRO_START: [number, number, number][] = [
+  [-35, 48, 440], // høyt over husene nordøst for Trafon
+  [-55, 40, 375],
+  [-78, 30, 312],
+];
+/** Buen rundt Trafon: vinkel (grader, 0 = nord, 90 = øst) og høyde over bakken. */
+const LOOP_R = 30;
+const LOOP: [number, number][] = [
+  [110, 17], // øst for huset
+  [150, 16],
+  [180, 16], // sør
+  [202, 17], // ut med kurs mot Samfundet
+];
+const INTRO_TRANSIT: [number, number, number][] = [
+  [-97, 22, 180],
+  [-66, 26, 118],
+  [-50, 28, 55], // forbi sørsiden av Samfundet, over trærne
+  [-42, 32, 0],
+  [-25, 38, -38], // rundt rotunden og opp
+];
+/** Når kameraet kommer til buen rundt Trafon og forlater den (sekunder fra start). */
+const T_LOOP0 = 4.8;
+const T_LOOP1 = 6.8;
+
+export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWorld; trafo: THREE.Vector3 }) {
   const C = o.center;
   const R = o.radius;
   let t = 0;
@@ -108,6 +145,24 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
   const fpvLook = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   const LOOK_FOV: Record<Look, number> = { ahead: 86, stage: 74, crowd: 80 };
+  // innledningen: banen, og tid → buelengde (Hermite mellom nøkkelpunkter med gitt fart)
+  let intro = new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]);
+  let introLen = 1;
+  let introKeys: { t: number; s: number; v: number }[] = [];
+  const introAt = (time: number) => {
+    const k = introKeys;
+    if (k.length < 2) return 0; // før start() (main.ts venter på videoen før den starter turen)
+    let i = 0;
+    while (i < k.length - 2 && time > k[i + 1].t) i++;
+    const a = k[i];
+    const b = k[i + 1];
+    const h = b.t - a.t;
+    const x = THREE.MathUtils.clamp((time - a.t) / h, 0, 1);
+    const x2 = x * x;
+    const x3 = x2 * x;
+    return (2 * x3 - 3 * x2 + 1) * a.s + (x3 - 2 * x2 + x) * h * a.v + (-2 * x3 + 3 * x2) * b.s + (x3 - x2) * h * b.v;
+  };
+  const trafoLook = new THREE.Vector3();
   /** Hvor mye hver blikkretning veier ved buelengde `s` (myk overgang mellom punktene i banen). */
   const lookWeights = (s: number) => {
     const w = { ahead: 0, stage: 0, crowd: 0 };
@@ -214,6 +269,36 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
       w = sweep / orbitEnd;
       a0 = aEnd - sweep;
 
+      // innledningen ender der sirklingen ville sluttet, med samme retning og fart
+      const endP = orbitAt(orbitEnd, new THREE.Vector3());
+      const endV = orbitAt(orbitEnd + 0.02, new THREE.Vector3()).sub(endP).divideScalar(0.02);
+      const endDir = endV.clone().normalize();
+      const tr = o.trafo;
+      const ring = (deg: number, h: number) => {
+        const r = THREE.MathUtils.degToRad(deg);
+        return new THREE.Vector3(tr.x + LOOP_R * Math.cos(r), tr.y + h, tr.z + LOOP_R * Math.sin(r));
+      };
+      const ip = [
+        ...INTRO_START.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+        ...LOOP.map(([d, h]) => ring(d, h)),
+        ...INTRO_TRANSIT.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+        endP.clone().addScaledVector(endDir, -24),
+        endP.clone(),
+        endP.clone().addScaledVector(endDir, 30), // bare for retningen i endepunktet
+      ];
+      intro = new THREE.CatmullRomCurve3(ip, false, 'centripetal');
+      intro.arcLengthDivisions = 3000;
+      const lens = intro.getLengths(3000);
+      introLen = lens[3000];
+      const sOf = (i: number) => lens[Math.round((i / (ip.length - 1)) * 3000)];
+      introKeys = [
+        { t: 0, s: 0, v: 38 },
+        { t: T_LOOP0, s: sOf(INTRO_START.length), v: 28 },
+        { t: T_LOOP1, s: sOf(INTRO_START.length + LOOP.length - 1), v: 32 },
+        { t: orbitEnd, s: sOf(ip.length - 2), v: endV.length() },
+      ];
+      trafoLook.copy(tr).setY(tr.y + 4.5);
+
       const end = orbitAt(orbitEnd, new THREE.Vector3());
       const dx = dal.x - C.x;
       const dz = dal.z - C.z;
@@ -259,8 +344,10 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
       o.dal(36, 6, 0, stage);
       o.dal(-15, 1.2, 0, crowdPt);
       buildFpv();
-      look.copy(C);
-      lookS.copy(C);
+      // blikket starter langs banen (innledningen)
+      intro.getPointAt(Math.min(1, 30 / introLen), look);
+      look.y -= 4;
+      lookS.copy(look);
       prevDir.set(0, 0, 0);
       errS = 0;
     },
@@ -293,9 +380,30 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
       let inside = 0;
       let sNow = 0;
       if (u <= 0) {
-        orbitAt(t, p);
-        look.copy(C);
-        fov = 40;
+        // innledningen: FPV mot Trafon, løkke rundt den, og bortover til Samfundet
+        const s = introAt(t);
+        intro.getPointAt(Math.min(1, s / introLen), p);
+        // en anelse uro, som en drone; roer seg mot slutten
+        const shake = 1 - THREE.MathUtils.smoothstep(t, orbitEnd - 3, orbitEnd);
+        p.x += Math.sin(t * 7.1) * 0.02 * shake;
+        p.y += Math.sin(t * 9.3 + 1) * 0.025 * shake;
+        p.z += Math.sin(t * 6.7 + 2) * 0.02 * shake;
+        // blikket: framover langs banen, mot Trafon i løkka, og mot Samfundet til slutt (som sirklingen)
+        intro.getPointAt(Math.min(1, (s + 30) / introLen), q);
+        q.y -= 4;
+        // (Trafon ligger rett fram fra start, så kameraet ser på den hele veien inn)
+        // Blikket snur seg over hele buen fra Trafon til Samfundet. Retningene blandes (ikke punktene,
+        // for Samfundet ligger mye lenger unna og ville trukket blikket brått over).
+        const wS = THREE.MathUtils.smoothstep(t, T_LOOP0 - 0.4, orbitEnd - 2.5);
+        const wT = THREE.MathUtils.smoothstep(t, 0.3, 2.5) * (1 - wS);
+        const wA = Math.max(0, 1 - wT - wS);
+        const sum = wA + wT + wS;
+        const dirTo = (v: THREE.Vector3) => tmp.subVectors(v, p).normalize();
+        vel.set(0, 0, 0).addScaledVector(dirTo(q), wA / sum).addScaledVector(dirTo(trafoLook), wT / sum).addScaledVector(dirTo(C), wS / sum);
+        // nær slutten ses det rett på Samfundet (som sirklingen), ellers et stykke ut langs retningen
+        look.copy(p).addScaledVector(vel.normalize(), THREE.MathUtils.lerp(60, p.distanceTo(C), wS));
+        // vidvinkel som en FPV-drone, og over til sirklingens objektiv på slutten
+        fov = THREE.MathUtils.lerp(62 - 6 * wT, 40, THREE.MathUtils.smoothstep(t, orbitEnd - 4, orbitEnd));
       } else {
         const s = distAt(u);
         sNow = s;
@@ -323,7 +431,8 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
         }
       }
       // dempet blikk, så kameraet ikke rykker
-      lookS.lerp(look, 1 - Math.exp(-dt * 5));
+      // (ekstra dempet i innledningen, så den glir)
+      lookS.lerp(look, 1 - Math.exp(-dt * THREE.MathUtils.lerp(2.2, 5, THREE.MathUtils.smoothstep(t, orbitEnd - 2, orbitEnd))));
       camera.position.copy(p);
       target.copy(lookS);
       camera.lookAt(lookS);
@@ -331,7 +440,10 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
       dir.subVectors(lookS, p).setY(0).normalize();
       if (prevDir.lengthSq() > 0 && dt > 0) {
         const yawRate = Math.atan2(prevDir.x * dir.z - prevDir.z * dir.x, prevDir.dot(dir)) / dt;
-        let want = THREE.MathUtils.clamp(-yawRate * 0.45, -0.22, 0.22);
+        // krenging i svingene: forsiktig i innledningen, som før i flyturen
+        const calm = 1 - THREE.MathUtils.smoothstep(t, orbitEnd - 1, orbitEnd + 1);
+        const lim = THREE.MathUtils.lerp(0.22, 0.12, calm);
+        let want = THREE.MathUtils.clamp(-yawRate * THREE.MathUtils.lerp(0.45, 0.3, calm), -lim, lim);
         if (inside > 0) {
           // FPV: dronen krenger etter hvor krapt banen svinger og hvor fort den flyr (regnet av banen, ikke av
           // bevegelsen fra bilde til bilde, så den ikke rister), sett fra der kameraet peker
@@ -355,10 +467,18 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
       if (drop) fired = true;
       const done = !finished && t >= entry + fpvEnd;
       if (done) finished = true;
+      const lower: TourLower =
+        t > T_LOOP0 - 1 && t < T_LOOP1 + 1
+          ? 'trafon'
+          : t > orbitEnd - 4.6 && t < orbitEnd - 0.5
+            ? 'samfundet'
+            : t > orbitEnd + 2.5 && t < entry - 2.2
+              ? 'dal'
+              : null;
       return {
-        black: 1 - THREE.MathUtils.smoothstep(t, 0.2, 1.6),
-        title: t > 0.9 && t < orbitEnd - 3.5,
-        lower: t > orbitEnd + 2.5 && t < entry - 2.2,
+        black: 1 - THREE.MathUtils.smoothstep(t, 0.1, 1.1),
+        logo: t > 0.35 && t < T_LOOP0 - 1.3,
+        lower,
         drop,
         done,
       };

@@ -18,6 +18,8 @@ import { createTour } from './scene/tour';
 import { buildSigns } from './scene/signs';
 import { buildSkybeams } from './scene/skybeams';
 import { terrainHeight } from './scene/terrain';
+import { addSamfundetsBygg } from './scene/samfundetsBygg';
+import { TRAFON } from './scene/trafon';
 import { configureRenderer, makeEnvironments, outdoorLights } from './scene/look';
 import { createUI, type Mode } from './ui/panel';
 import './style.css';
@@ -84,6 +86,7 @@ new GLTFLoader()
       return ray.intersectObjects(ground, false)[0]?.point.y ?? null;
     };
     dal.placeOnGround(mapHeight);
+    addSamfundetsBygg(gltf.scene, mapHeight); // Trafon i Høgskoleparken (trafon.ts)
     // gatene: prosjektets terreng i hullet (x −64…64, z −44…84), kartets bakke utenfor
     const inHole = (x: number, z: number) => x > -63.5 && x < 63.5 && z > -43.5 && z < 83.5;
     addStreets((x, z) => (inHole(x, z) ? terrainHeight(x, z) : mapHeight(x, z) ?? terrainHeight(x, z)));
@@ -439,8 +442,8 @@ function stopMovie() {
   ui.setMovie(movie.loaded ? 'paused' : 'none');
 }
 
-// --- Omvisning: tittel, rundt Samfundet, drone til Dødens dal og inn i teltet på droppet (se tour.ts) ---
-const tour = createTour({ center: bldCenter.clone().setY(bldCenter.y * 0.5 + 6), radius: Math.max(70, bldSize * 0.75), dal: dalToWorld });
+// --- Omvisning: UKA-logo, FPV forbi Trafon og Samfundet, drone til Dødens dal og inn i teltet på droppet (se tour.ts) ---
+const tour = createTour({ center: bldCenter.clone().setY(bldCenter.y * 0.5 + 6), radius: Math.max(70, bldSize * 0.75), dal: dalToWorld, trafo: new THREE.Vector3(TRAFON.x, 5.2, TRAFON.z) });
 let tourOn = false;
 /** Timeren nede i hjørnet (hvor langt aftermovien har spilt): fra omvisningen starter til videoen stoppes. */
 let videoTimer = false;
@@ -460,7 +463,7 @@ async function startTour() {
   fly.active = false;
   controls.enabled = false;
   ui.setTour(true);
-  ui.setTourFrame({ black: 1, title: false, lower: false });
+  ui.setTourFrame({ black: 1, logo: false, lower: null });
   // aftermovien fra start: dempet og langt unna nå, for fullt inne i teltet
   if (!movie.loaded) {
     const ok = await fetch('/aftermovie.mp4', { method: 'HEAD' })
@@ -1168,6 +1171,7 @@ renderer.setAnimationLoop(() => {
     dal.concert.pyroHold((moviePyro = hold));
     if (!hold && movie.playing) dal.concert.fire('pyro'); // avslutter med at alle flammene spytter
   }
+  if (concertOn && movieOn && movie.pyroShot) dal.concert.fire('pyro'); // alle fyrer på tidene i «pyro_alle»
   const cd = dal.concert.drive;
   if (tourOn) {
     const f = tour.update(dt, movieOn && movie.playing ? movie.video.currentTime : null, camera, controls.target);
