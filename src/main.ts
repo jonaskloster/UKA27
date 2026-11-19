@@ -930,7 +930,7 @@ const ui = createUI({
     movie.load(f);
     void startMovie();
   },
-  onPyro: (down) => dal.concert.pyroHold(down),
+  onPyro: (down, mode) => dal.concert.pyroHold(down, mode),
   onCinematic: () => setCinematic(!cineOn),
   onTour: () => (tourOn ? stopTour() : void startTour()),
   onCineStep: (dir) => {

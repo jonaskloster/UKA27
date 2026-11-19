@@ -30,6 +30,9 @@ const SECTION = 16; // slag per del (mønster, farge og visual skifter)
 const PALETTE = ['#ff2638', '#ff3fd2', '#3a6bff', '#ffb02e', '#2ff0ff', '#a24bff'].map((c) => new THREE.Color(c));
 const CLOTHES = ['#1b1c20', '#2a2d33', '#3a3f47', '#47362d', '#5b1f24', '#1f3150', '#6d6a64', '#2c3b2a', '#8a8a86', '#4a2b4f', '#b9b2a6', '#24262b'];
 
+/** Pyro når knappen holdes inne: annenhver (`alt`) eller én og én fram og tilbake (`chase`). */
+export type PyroMode = 'alt' | 'chase';
+
 /**
  * Det som driver showet: demo-takten (128 BPM) eller musikken i en video (se aftermovie.ts).
  * `beat` er antall slag så langt (desimaldelen er fasen i slaget), `kick` slagets styrke (1 på slaget,
@@ -779,7 +782,22 @@ export function buildConcert(site: ConcertSite) {
     // flere skudd oppå hverandre lyser ikke opp salen mer enn to gjør
     return Math.min(1.4, glowSum / flames.length);
   };
-  // knappen: kort trykk = alle, hold inne = annenhver
+  // knappen: kort trykk = alle, hold inne = annenhver. I bølgemodus fyrer hvert trykk den neste i rekka langs
+  // scenekanten, og holder man inne, går bølgen videre bortover, snur i enden og går tilbake.
+  const CHASE = 0.09; // s mellom hver flammekaster i bølgen
+  // ventilen står bare så lenge at toppen rekker helt opp (0,15 s), så hvert skudd er ferdig før det neste kommer;
+  // det som slipper, brenner opp like fort som ellers (FLAME_REL)
+  const CHASE_BURN = 0.15;
+  let holdMode: PyroMode = 'alt';
+  let chaseK = -1; // den som fyrte sist; bølgen fortsetter derfra ved neste trykk
+  let chaseDir = 1;
+  /** Neste flammekaster i bølgen; snur i endene uten å fyre den ytterste to ganger. */
+  const chaseNext = () => {
+    if (chaseK + chaseDir < 0 || chaseK + chaseDir >= flames.length) chaseDir = -chaseDir;
+    chaseK += chaseDir;
+    const c = chaseK;
+    fireFlames((k) => k === c, CHASE_BURN);
+  };
   let holdDown = false;
   let holdT = 0;
   let nextAlt = 0;
@@ -1079,13 +1097,22 @@ export function buildConcert(site: ConcertSite) {
         fireFlames(() => true);
       }
     },
-    /** Pyroknappen: trykket ned fyrer alle; holdes den inne, fyrer annenhver til den slippes. */
-    pyroHold(down: boolean) {
+    /**
+     * Pyroknappen: trykket ned fyrer alle; holdes den inne, fyrer annenhver til den slippes. I bølgemodus
+     * (`chase`) fyrer hvert trykk den neste i rekka, og holdes den inne, går bølgen fram og tilbake.
+     */
+    pyroHold(down: boolean, mode: PyroMode = 'alt') {
       if (down && !holdDown) {
-        fireFlames(() => true, ALT);
+        holdMode = mode;
         holdT = 0;
-        nextAlt = ALT;
-        altOdd = false;
+        if (mode === 'chase') {
+          chaseNext();
+          nextAlt = CHASE;
+        } else {
+          fireFlames(() => true, ALT);
+          nextAlt = ALT;
+          altOdd = false;
+        }
       }
       holdDown = down;
     },
@@ -1157,7 +1184,12 @@ export function buildConcert(site: ConcertSite) {
       if (d.pyro && sec % 2 === 0) fireCo2();
       if (holdDown) {
         holdT += dt;
-        if (holdT >= nextAlt) {
+        if (holdMode === 'chase') {
+          while (holdT >= nextAlt) {
+            chaseNext();
+            nextAlt += CHASE;
+          }
+        } else if (holdT >= nextAlt) {
           const odd = altOdd;
           fireFlames((k) => k % 2 === (odd ? 1 : 0), ALT);
           altOdd = !altOdd;
