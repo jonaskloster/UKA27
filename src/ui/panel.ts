@@ -239,6 +239,11 @@ export function createUI(opts: UIOptions) {
   cineFrame.innerHTML = '<div class="bar top"></div><div class="bar bottom"></div><div class="heli-hud"><span class="rec">●</span> LIVE · DØDENS DAL<span class="tc"></span></div>';
   document.body.appendChild(cineFrame);
   const tc = cineFrame.querySelector<HTMLElement>('.tc')!;
+  // liten timer nede i hjørnet: hvor langt aftermovien har spilt (til referanse)
+  const vtime = document.createElement('div');
+  vtime.className = 'video-time hidden';
+  document.body.appendChild(vtime);
+  let vtimeNow = '';
   const movieInput = side.querySelector<HTMLInputElement>('input[type=file]')!;
   movieInput.addEventListener('change', () => {
     const f = movieInput.files?.[0];
@@ -311,6 +316,13 @@ export function createUI(opts: UIOptions) {
         const sec = Math.floor(t);
         tc.textContent = `  ${String(Math.floor(sec / 3600) % 24).padStart(2, '0')}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
       }
+    },
+    /** Timeren for videoen (sekunder), eller null for å skjule den. */
+    setVideoTime(t: number | null) {
+      vtime.classList.toggle('hidden', t === null);
+      if (t === null) return;
+      const s = `${String(Math.floor(t / 60)).padStart(2, '0')}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+      if (s !== vtimeNow) vtime.textContent = vtimeNow = s;
     },
     /** Skjuler panelet (bak «Meny»-knappen) eller viser det igjen. */
     collapse,

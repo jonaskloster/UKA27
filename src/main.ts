@@ -397,6 +397,8 @@ function concertView(i: number) {
 // aftermovie på skjermene, med lys og publikum i takt med musikken (se aftermovie.ts)
 const movie = new Aftermovie();
 let movieOn = false;
+/** Pyroen holdes inne av aftermovien akkurat nå. */
+let moviePyro = false;
 movie.video.addEventListener('ended', () => {
   movieOn = false;
   dal.concert.setScreen(null);
@@ -432,6 +434,7 @@ function toggleMovie() {
 function stopMovie() {
   movie.pause();
   movieOn = false;
+  videoTimer = false;
   dal.concert.setScreen(null);
   ui.setMovie(movie.loaded ? 'paused' : 'none');
 }
@@ -439,6 +442,8 @@ function stopMovie() {
 // --- Omvisning: tittel, rundt Samfundet, drone til Dødens dal og inn i teltet på droppet (se tour.ts) ---
 const tour = createTour({ center: bldCenter.clone().setY(bldCenter.y * 0.5 + 6), radius: Math.max(70, bldSize * 0.75), dal: dalToWorld });
 let tourOn = false;
+/** Timeren nede i hjørnet (hvor langt aftermovien har spilt): fra omvisningen starter til videoen stoppes. */
+let videoTimer = false;
 /** Første kraftige dropp i aftermovien etter tittelen og flyturen (inngangen i teltet treffer det). */
 const TOUR_DROP = 25.59;
 async function startTour() {
@@ -451,6 +456,7 @@ async function startTour() {
   setConcert(true, false);
   if (!concertOn) return;
   tourOn = true;
+  videoTimer = true; // timeren for videoen vises fra omvisningen starter
   fly.active = false;
   controls.enabled = false;
   ui.setTour(true);
@@ -1156,6 +1162,12 @@ renderer.setAnimationLoop(() => {
   updateXray(dt);
   sky.update(dt, clock.elapsedTime);
   if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
+  // pyro holdt inne på utvalgte dropp i aftermovien (data/aftermovie.json)
+  const hold = concertOn && movieOn && movie.pyroHold;
+  if (hold !== moviePyro) {
+    dal.concert.pyroHold((moviePyro = hold));
+    if (!hold && movie.playing) dal.concert.fire('pyro'); // avslutter med at alle flammene spytter
+  }
   const cd = dal.concert.drive;
   if (tourOn) {
     const f = tour.update(dt, movieOn && movie.playing ? movie.video.currentTime : null, camera, controls.target);
@@ -1174,6 +1186,7 @@ renderer.setAnimationLoop(() => {
   }
   if (cineOn && cd) cine.update(cd, clock.elapsedTime, camera, controls.target);
   ui.setCineFrame(cineOn || tourOn, cineOn && cine.heli, clock.elapsedTime + 21 * 3600);
+  ui.setVideoTime(videoTimer && movieOn ? movie.video.currentTime : null);
   // lyden fra aftermovien: klar inne i teltet, dempet og svakere utenfor
   if (movieOn) {
     const lp = worldToDal(camera.position, tmpLocal);

@@ -4,5 +4,31 @@
   "lasers": [
     [16.3, 17.9],
     [37.3, 39.7]
+  ],
+  "pyro_kilde": "Pyroen holdes inne (annenhver flammekaster, som når pyroknappen holdes inne) fra droppet og så mange sekunder, og avsluttes med at alle fyrer samtidig: [start (s), sekunder].",
+  "pyro": [
+    [55.1, 5]
+  ],
+  "deler_kilde": "Delene i låta, lest av lydsporet (energi i bass, mellomtone og diskant per kvart sekund, ca. 130 BPM, fraser på 16 slag): [start (s), type, energi ved start, energi ved slutt]. Typene: calm (rolig), groove (jevnt driv), build (oppbygging mot et dropp), blackout (stillheten rett før droppet), peak (droppet og partiet etter), break (bassen faller ut etter et kraftig parti). Starttidene trekkes til nærmeste slag. Det første droppet (25,59) er der dronen i omvisningen flyr inn i teltet. Siste rad er slutten.",
+  "deler": [
+    [0.0, "groove", 0.42],
+    [15.8, "build", 0.45, 0.6],
+    [17.7, "groove", 0.55],
+    [21.9, "build", 0.55, 0.95],
+    [25.0, "blackout", 0.05],
+    [25.59, "peak", 1.0],
+    [47.7, "break", 0.45],
+    [49.8, "build", 0.4, 0.97],
+    [55.1, "peak", 1.0],
+    [76.2, "break", 0.4],
+    [78.2, "calm", 0.08],
+    [94.0, "calm", 0.18],
+    [112.8, "build", 0.25, 0.85],
+    [120.0, "blackout", 0.03],
+    [121.0, "build", 0.8, 0.97],
+    [122.2, "peak", 1.0],
+    [146.2, "break", 0.4],
+    [151.0, "calm", 0.12],
+    [176.3, "end", 0]
   ]
 }

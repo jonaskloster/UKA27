@@ -1,7 +1,58 @@
 import * as THREE from 'three';
-import type { Drive } from './concert';
+import type { Drive, PartKind } from './concert';
 import { scanMusic, type Cues } from './musicScan';
 import known from '../data/aftermovie.json';
+
+/** En del av låta: start (s), type, energi ved start og slutt, og slagnummeret der den starter. */
+interface PartAt {
+  t: number;
+  kind: PartKind | 'end';
+  e0: number;
+  e1: number;
+  beat: number;
+}
+type PartSpec = [number, string, number, number?];
+
+/**
+ * Delene i låta når den ikke er lest for hånd: kraftige partier (hype) blir dropp, de 16 slagene før blir
+ * oppbygging, og resten er rolig eller jevnt driv etter lydstyrken rundt.
+ */
+function autoParts(c: Cues): PartSpec[] {
+  const period = 60 / (c.bpm || 120);
+  const L = (t: number) => c.loud[Math.max(0, Math.min(c.loud.length - 1, Math.round(t * 10)))] ?? 0;
+  const avg = (t0: number, t1: number) => {
+    let s = 0;
+    let n = 0;
+    for (let t = t0; t < t1; t += 0.1) {
+      s += L(t);
+      n++;
+    }
+    return n ? s / n : 0;
+  };
+  const kindAt = (t: number) => {
+    for (const [a, b] of c.hype) {
+      if (t >= a && t < b) return 'peak';
+      if (t >= a - 16 * period && t < a) return 'build';
+    }
+    return avg(t - 2, t + 2) < 0.42 ? 'calm' : 'groove';
+  };
+  const runs: [number, string][] = [];
+  for (let t = 0; t < c.duration; t += 0.1) {
+    const k = kindAt(t);
+    if (!runs.length || runs[runs.length - 1][1] !== k) runs.push([t, k]);
+  }
+  // rolige og jevne biter kortere enn 4 s slås sammen med den forrige
+  const out: PartSpec[] = [];
+  runs.forEach(([t, k], i) => {
+    const end = runs[i + 1]?.[0] ?? c.duration;
+    if ((k === 'calm' || k === 'groove') && end - t < 4 && out.length) return;
+    if (out.length && out[out.length - 1][1] === k) return;
+    const e = k === 'peak' ? 1 : k === 'build' ? 0.45 : k === 'calm' ? 0.15 : 0.5;
+    out.push(k === 'build' ? [t, k, e, 0.95] : [t, k, e]);
+  });
+  out.push([c.duration, 'end', 0]);
+  return out;
+}
 
 /*
  * Aftermovie-modus: en video (f.eks. UKA-aftermovien fra Dødens dal) spilles på skjermene, og showet
@@ -16,6 +67,9 @@ import known from '../data/aftermovie.json';
  *  - Laserpartiene (alt annet lys av) er lest av bildene for hånd og ligger i data/aftermovie.json; de
  *    brukes når videoen har samme lengde. (En automatisk laserdetektor forvekslet mørke nærbilder med
  *    laser.)
+ *  - Pyro som holdes inne et par sekunder på utvalgte dropp ligger også der (pyro: [start, sekunder]).
+ *  - Delene i låta (rolig, oppbygging, blackout, dropp, break) er lest av lydsporet for hånd og ligger i
+ *    samme fil; de styrer hvor mye lysshowet gir (se concert.ts). For andre videoer utledes de av skanningen.
  *  - Mens skanningen pågår (et halvt sekund eller så), lyttes det live på bassen i stedet.
  *
  * Videoen må ligge som fil (mp4/webm): en YouTube-video kan ikke brukes som tekstur, og lyden fra en
@@ -46,6 +100,9 @@ export class Aftermovie {
   private cut = false;
   // pyro fra skanningen
   private lastT = 0;
+  // delene i låta (rolig, oppbygging, dropp …), trukket til slagene
+  private parts: PartAt[] = [];
+  private partsKey = '';
   // live-lytting (før skanningen er ferdig)
   private bassAvg = 0;
   private lastOnset = -10;
@@ -184,6 +241,56 @@ export class Aftermovie {
     if (this.hasTint) this.tint.setRGB(r / w / 255, gg / w / 255, b / w / 255, THREE.SRGBColorSpace);
   }
 
+  /** Indeksen til siste slag før `t` (−1 før første slag). */
+  private beatIndex(c: Cues, t: number) {
+    let lo = 0;
+    let hi = c.beats.length - 1;
+    if (!c.beats.length || t < c.beats[0]) return -1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (c.beats[mid] <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    return hi;
+  }
+
+  /**
+   * Delene i låta: lest for hånd (data/aftermovie.json) når det er samme video, ellers utledet av skanningen.
+   * Hver start trekkes til nærmeste slag, så overgangene treffer takten.
+   */
+  private partsFor(c: Cues) {
+    const same = Math.abs(this.video.duration - known.duration) < 0.6;
+    const key = `${c.duration}:${c.beats.length}:${same}`;
+    if (key === this.partsKey) return this.parts;
+    this.partsKey = key;
+    const spec = same ? (known.deler as PartSpec[]) : autoParts(c);
+    this.parts = spec.map(([t0, kind, e0, e1]) => {
+      let t = t0;
+      let beat = 0;
+      let i = this.beatIndex(c, t0 + 0.25);
+      if (i > 0 && Math.abs(c.beats[i - 1] - t0) < Math.abs(c.beats[i] - t0)) i--;
+      if (i >= 0 && Math.abs(c.beats[i] - t0) < 0.25) {
+        t = c.beats[i];
+        beat = c.count[i];
+      } else if (i >= 0) {
+        const next = c.beats[i + 1] ?? c.beats[i] + 0.47;
+        beat = c.count[i] + Math.min(0.999, (t0 - c.beats[i]) / (next - c.beats[i]));
+      }
+      return { t, kind: kind as PartKind | 'end', e0, e1: e1 ?? e0, beat };
+    });
+    return this.parts;
+  }
+
+  /**
+   * Pyroen holdes inne nå (data/aftermovie.json, f.eks. et par sekunder fra droppet ved 55 s), når det er
+   * samme video og den spilles.
+   */
+  get pyroHold() {
+    if (!this.playing || Math.abs(this.video.duration - known.duration) >= 0.6) return false;
+    const t = this.video.currentTime - (this.ctx?.outputLatency ?? 0);
+    return known.pyro.some(([a, s]) => t >= a - 0.06 && t < a + s);
+  }
+
   /** Gir showet takt, styrke og farge for øyeblikket videoen er på. */
   update(dt: number): Drive {
     this.t += dt;
@@ -220,7 +327,17 @@ export class Aftermovie {
       this.lastT = t;
       // laserpartier lest av bildene (data/aftermovie.json), når det er samme video
       const laser = Math.abs(this.video.duration - known.duration) < 0.6 && known.lasers.some(([a, b]) => t >= a && t <= b);
-      return { beat, kick, level: this.playing ? level : level * 0.5, hype: this.playing && hype, pyro, tint, cut: this.cut, laser };
+      // delen av låta vi er i, og hvor langt i den
+      const parts = this.partsFor(c);
+      let pi = -1;
+      for (let k = 0; k < parts.length - 1 && parts[k].t <= t; k++) pi = k;
+      let part: Drive['part'];
+      if (pi >= 0 && parts[pi].kind !== 'end') {
+        const p = parts[pi];
+        const progress = Math.min(1, Math.max(0, (t - p.t) / Math.max(0.1, parts[pi + 1].t - p.t)));
+        part = { kind: p.kind as PartKind, energy: p.e0 + (p.e1 - p.e0) * progress, progress, start: p.beat, index: pi };
+      }
+      return { beat, kick, level: this.playing ? level : level * 0.5, hype: this.playing && hype, pyro, tint, cut: this.cut, laser, part };
     }
     return { ...this.live(dt), tint, cut: this.cut };
   }

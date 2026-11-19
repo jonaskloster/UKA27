@@ -168,6 +168,8 @@ footer .modes { margin: 0; }
 .cine-frame .heli-hud { display: none; position: absolute; right: 28px; top: calc(9vh + 14px); color: #fff; font: 600 13px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.08em; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
 .cine-frame.heli .heli-hud { display: block; }
 .cine-frame.heli { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%); }
+.video-time { position: fixed; left: 50%; transform: translateX(-50%); bottom: 12px; z-index: 3; pointer-events: none; padding: 3px 7px; border-radius: 6px; background: rgba(0, 0, 0, 0.45); color: rgba(255, 255, 255, 0.85); font: 600 12px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.04em; }
+.video-time.hidden { display: none; }
 .cine-frame .rec { color: #ff3b30; animation: blink 1s steps(2, start) infinite; }
 @keyframes blink { to { visibility: hidden; } }
 

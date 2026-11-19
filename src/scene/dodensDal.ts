@@ -306,44 +306,6 @@ export function buildDodensDal() {
 
   // ---------- lys utenfor teltet (om kvelden) ----------
   {
-    // fargede lysflater fra bakken opp langs teltveggene (uplights), og lampene som lager dem
-    const washTex = (() => {
-      // gråtoner (emissiveMap leser fargen): lyst nederst, borte øverst, mykt mot sidene
-      const c = document.createElement('canvas');
-      c.width = 64;
-      c.height = 128;
-      const g = c.getContext('2d')!;
-      const gr = g.createLinearGradient(0, 128, 0, 0);
-      gr.addColorStop(0, '#ffffff');
-      gr.addColorStop(0.3, '#6a6a6a');
-      gr.addColorStop(1, '#000000');
-      g.fillStyle = gr;
-      g.fillRect(0, 0, 64, 128);
-      const side = g.createLinearGradient(0, 0, 64, 0);
-      side.addColorStop(0, '#000000');
-      side.addColorStop(0.5, '#ffffff');
-      side.addColorStop(1, '#000000');
-      g.globalCompositeOperation = 'multiply';
-      g.fillStyle = side;
-      g.fillRect(0, 0, 64, 128);
-      return new THREE.CanvasTexture(c);
-    })();
-    const washCols = ['#ff2fa8', '#3a5bff', '#8a3bff', '#ff6a1a'];
-    const washMats = washCols.map((c) =>
-      glow(new THREE.MeshStandardMaterial({ color: '#000000', emissive: c, emissiveMap: washTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, roughness: 1 }), 0, 0.7),
-    );
-    const washGeo = new THREE.PlaneGeometry(3.4, eave + 0.5);
-    let k = 0;
-    for (let x = x0 + 2.5; x < x1 - 2; x += 5)
-      for (const sd of [-1, 1]) {
-        const m = new THREE.Mesh(washGeo, washMats[k++ % washMats.length]);
-        m.position.set(x, (eave + 0.5) / 2, sd * (z1 + 0.24)); // like utenfor veggduken
-        m.rotation.y = sd > 0 ? 0 : Math.PI;
-        m.renderOrder = 3;
-        m.raycast = () => {};
-        G.add(m);
-        box(M.cover, x - 0.25, sd * (z1 + 0.6) - 0.2, x + 0.25, sd * (z1 + 0.6) + 0.2, 0, 0.35); // lampen på bakken
-      }
     // lysslynger (festoon) over plassen foran teltet, mellom master
     const bulbs: [number, number, number, number, number][] = [];
     const wire = new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.6 });
@@ -516,6 +478,7 @@ export function buildDodensDal() {
         return [z, rafterBottom - 0.7] as [number, number];
       }),
     },
+    tent: { x0, x1, halfZ: (z1 - z0) / 2, eave, ridge },
     leds,
     max: 6400,
   });
