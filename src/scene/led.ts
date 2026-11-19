@@ -3,7 +3,8 @@ import ukaLogoUrl from '../assets/uka-logo.png';
 import { glow } from './glow';
 
 /*
- * LED-skjermen over inngangen: UKA-logoen og «27» som en punktmatrise.
+ * LED-skjermen over inngangen: nedtelling til UKA-27 (2. oktober 2027) som en punktmatrise, og UKA-logoen
+ * og «27» når UKA har startet.
  *
  * Innholdet ligger i en liten tekstur med én piksel per lysdiode. Selve diodene tegnes i
  * skyggeleggeren: hver diode er en avrundet firkant med mørke fuger mellom, og kanten
@@ -45,7 +46,54 @@ function paint(target: HTMLCanvasElement, logo: HTMLImageElement | null) {
   g.fillStyle = '#951418';
   g.textBaseline = 'alphabetic';
   g.fillText('27', x, top + capH);
-  // ned til én piksel per diode, og farget som dioder (hvit bakgrunn → BG, logorødt → RED)
+  toDiodes(target, c);
+}
+
+/** Når UKA-27 starter (lokal tid): LED-skjermen over inngangen teller ned hit. */
+const UKA_START = new Date(2027, 9, 2, 0, 0, 0);
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Teksten på nedtellingen, f.eks. «317 DAGER 14:05:33», eller null når UKA har startet. */
+function countdownText(now = Date.now()): string | null {
+  const s = Math.floor((UKA_START.getTime() - now) / 1000);
+  if (s <= 0) return null;
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return `${d} ${d === 1 ? 'DAG' : 'DAGER'} ${pad(h)}:${pad(m)}:${pad(s % 60)}`;
+}
+
+/** Nedtellingen i UKA-rødt, skalert så den fyller skjermen i bredden (med litt marg). */
+function paintCountdown(target: HTMLCanvasElement, text: string) {
+  const W = COLS * SS;
+  const H = ROWS * SS;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, W, H);
+  // tallene får faste bredder (tabular-nums), så teksten ikke hopper sidelengs hvert sekund
+  let capH = 12 * SS;
+  const font = (h: number) => `800 ${Math.round(h / 0.716)}px "Helvetica Neue", Arial, sans-serif`;
+  g.font = font(capH);
+  (g as CanvasRenderingContext2D & { fontVariantNumeric?: string }).fontVariantNumeric = 'tabular-nums';
+  const maxW = W - 8 * SS;
+  const w0 = g.measureText(text).width;
+  if (w0 > maxW) {
+    capH = Math.max(7 * SS, (capH * maxW) / w0);
+    g.font = font(capH);
+  }
+  g.fillStyle = '#951418';
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.fillText(text, W / 2, (H + capH) / 2);
+  toDiodes(target, c);
+}
+
+/** Skalerer det overprøvde bildet ned til én piksel per diode og farger det som dioder. */
+function toDiodes(target: HTMLCanvasElement, c: HTMLCanvasElement) {
   const d = document.createElement('canvas');
   d.width = COLS;
   d.height = ROWS;
@@ -66,22 +114,42 @@ function paint(target: HTMLCanvasElement, logo: HTMLImageElement | null) {
   target.getContext('2d')!.putImageData(img, 0, 0);
 }
 
-/** Materialet til skjermflaten (UV 0..1 over hele skjermen). */
+/**
+ * Materialet til skjermflaten (UV 0..1 over hele skjermen): nedtelling til UKA-27 som oppdateres hvert
+ * sekund, og UKA-logoen med «27» når UKA har startet.
+ */
 export function ledMaterial(day: number, night: number): THREE.MeshStandardMaterial {
   const c = document.createElement('canvas');
   c.width = COLS;
   c.height = ROWS;
-  paint(c, null);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
-  const img = new Image();
-  img.onload = () => {
-    paint(c, img);
+  let logo: HTMLImageElement | null = null;
+  let shown = '';
+  const refresh = () => {
+    const text = countdownText();
+    const key = text ?? (logo ? 'logo' : 'logo-venter');
+    if (key === shown) return;
+    shown = key;
+    if (text) paintCountdown(c, text);
+    else paint(c, logo);
     tex.needsUpdate = true;
   };
+  refresh();
+  const img = new Image();
+  img.onload = () => {
+    logo = img;
+    refresh();
+  };
   img.src = ukaLogoUrl;
+  // oppdater rett etter hvert sekundskifte
+  const tick = () => {
+    refresh();
+    setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
+  };
+  tick();
 
   const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, roughness: 0.35, metalness: 0 });
   ledShader(mat, COLS, ROWS, 'led-matrix');

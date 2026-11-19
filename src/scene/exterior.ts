@@ -3,7 +3,6 @@ import type { Building, Massing, Point2 } from '../data/types';
 import * as T from './textures';
 import { buildRotunda, glow, plasterBump, type Cover } from './rotunda';
 import { buildFacades, type FEdge, type FOpening } from './facade';
-import { drawMonogram } from './monogram';
 import { terrainHeight, terrainMesh, type HeightFn } from './terrain';
 import { distToStreet } from '../data/streets';
 import { buildNewBuilding, NB_INSET, NB_LEVELS } from './newbuilding';
@@ -572,40 +571,13 @@ const ENTRY_FROM = 1.0;
 const LYCHE_FROM = 10.2;
 const LYCHE_TO = 37.7;
 
-/** Skilt på baldakinkanten: «STUDENTER ▣ SAMFUNDET» i hvitt på svart. */
-function canopySignTexture(lengthM: number, heightM: number) {
-  const H = 160;
-  const W = Math.round((lengthM / heightM) * H);
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#141516';
-  g.fillRect(0, 0, W, H);
-  const cap = 34;
-  g.font = `700 ${Math.round(cap / 0.72)}px "Helvetica Neue", Arial, sans-serif`;
-  (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '4px';
-  g.fillStyle = '#f2f0ea';
-  g.textBaseline = 'alphabetic';
-  const base = H / 2 + cap / 2;
-  let x = W * 0.07;
-  g.fillText('STUDENTER', x, base);
-  x += g.measureText('STUDENTER').width + 10;
-  drawMonogram(g, x, base - cap, cap, '#f2f0ea');
-  x += cap + 14;
-  g.fillText('SAMFUNDET', x, base);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
-}
-
 /**
  * Inngangspartiet foran glasstårnet (bildene fra sørvest og sør): en lukket svart boks i flukt med
  * Lyche (3,6 m ut fra fasaden), fra litt øst for tårnets vestkant og bort til Lyche. Øverst et svart
- * gesimsbånd med «STUDENTER ▣ SAMFUNDET»; under det glass i vestre del (med dobbeltdør og
- * «INNGANG»-skilt) og svarte plater i østre del. Trappa går ned mot Elgeseter gate (vest), og en
- * hevet gangvei med betongmur og rekkverk går langs hele fronten.
+ * gesimsbånd; under det glass i vestre del og svarte plater i østre del. Dobbeltdøra med
+ * «INNGANG»-skilt sitter på vestveggen (rundt hjørnet, mot Sesam og Elgeseter gate), ikke mot Lyches
+ * gate. Foran døra et repos, og trappa går rett ned mot vest. Langs hele fronten går en
+ * rullestolrampe med rekkverk fra reposet ned til bakken ved Lyche.
  * Bygges i fasadens lokale system: u langs fasaden fra zFrom, w ut fra fasaden.
  */
 function entranceBlock(a: Point2, b: Point2, n: Point2, zFrom: number, zTo: number, M: Mats) {
@@ -642,10 +614,10 @@ function entranceBlock(a: Point2, b: Point2, n: Point2, zFrom: number, zTo: numb
     G.add(im);
   };
   const Y0 = -1.6; // underkant (under bakken; terrenget faller mot vest)
-  const FL = 0.35; // gulvnivå inne / gangveien
+  const FL = 0.35; // gulvnivå inne / reposet
   const BY0 = 3.6; // gesimsbåndets underkant
   const BY1 = 4.35; // boksens topp
-  const W2 = 1.6; // gangveien foran boksen
+  const W2 = 1.6; // rampa foran boksen
   const WT = D + W2;
   const GL = L * 0.6; // glass i vestre del, plater i østre
 
@@ -653,11 +625,6 @@ function entranceBlock(a: Point2, b: Point2, n: Point2, zFrom: number, zTo: numb
   add(new THREE.BoxGeometry(L, BY1 - Y0, D), black, L / 2, (BY1 + Y0) / 2, D / 2);
   add(new THREE.BoxGeometry(L + 0.06, BY1 - BY0, D + 0.03), black, L / 2, (BY0 + BY1) / 2, D / 2 + 0.015); // gesimsbånd
   add(new THREE.BoxGeometry(L, FL - Y0, D + 0.02), stone, L / 2, (FL + Y0) / 2, D / 2 + 0.01); // sokkel
-  const signL = Math.min(L, 6.2);
-  const signTex = canopySignTexture(signL, BY1 - BY0);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(signL, BY1 - BY0), glow(new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, roughness: 0.5 }), 0.05, 0.9));
-  sign.position.set(signL / 2, (BY0 + BY1) / 2, D + 0.05);
-  G.add(sign);
   // glass i front (vestre del) og på vestveggen, med svarte poster og losholt
   const front = new THREE.Mesh(new THREE.PlaneGeometry(GL, BY0 - FL), darkGlass);
   front.position.set(GL / 2, (FL + BY0) / 2, D + 0.012);
@@ -665,22 +632,25 @@ function entranceBlock(a: Point2, b: Point2, n: Point2, zFrom: number, zTo: numb
   west.position.set(-0.012, (FL + BY0) / 2, D / 2);
   west.rotation.y = -Math.PI / 2;
   G.add(front, west);
-  const doorU1 = GL - 0.35;
-  const doorU0 = doorU1 - 2.0;
+  // døra på vestveggen, midt på (w langs veggen, ut fra fasaden)
+  const doorW0 = D / 2 - 1.0;
+  const doorW1 = D / 2 + 1.0;
   const frame: [number, number, number, number, number, number][] = [];
-  const cols = Math.max(2, Math.round((doorU0 - 0) / 1.15));
-  for (let k = 0; k <= cols; k++) frame.push([(k * doorU0) / cols, (FL + BY0) / 2, D + 0.03, 0.08, BY0 - FL, 0.08]);
-  frame.push([doorU1, (FL + BY0) / 2, D + 0.03, 0.08, BY0 - FL, 0.08], [(doorU0 + doorU1) / 2, FL + 1.1, D + 0.03, 0.06, 2.2, 0.08], [GL, (FL + BY0) / 2, D + 0.03, 0.1, BY0 - FL, 0.1]);
-  frame.push([doorU0 / 2, 2.6, D + 0.03, doorU0, 0.08, 0.08], [(doorU1 + GL) / 2, 2.6, D + 0.03, GL - doorU1, 0.08, 0.08], [(doorU0 + doorU1) / 2, FL + 2.25, D + 0.03, doorU1 - doorU0, 0.1, 0.1]);
-  for (const w of [0.05, D / 2, D - 0.05]) frame.push([-0.03, (FL + BY0) / 2, w, 0.08, BY0 - FL, 0.08]);
-  frame.push([-0.03, 2.6, D / 2, 0.08, 0.08, D]);
+  const cols = Math.max(2, Math.round(GL / 1.15));
+  for (let k = 0; k <= cols; k++) frame.push([(k * GL) / cols, (FL + BY0) / 2, D + 0.03, k === cols ? 0.1 : 0.08, BY0 - FL, k === cols ? 0.1 : 0.08]);
+  frame.push([GL / 2, 2.6, D + 0.03, GL, 0.08, 0.08]);
+  // vestveggen: hjørneposter, poster ved døra, losholt på hver side og dørkarm
+  for (const w of [0.05, doorW0, doorW1, D - 0.05]) frame.push([-0.03, (FL + BY0) / 2, w, 0.08, BY0 - FL, 0.08]);
+  frame.push([-0.03, 2.6, doorW0 / 2, 0.08, 0.08, doorW0], [-0.03, 2.6, (doorW1 + D) / 2, 0.08, 0.08, D - doorW1]);
+  frame.push([-0.03, FL + 2.25, D / 2, 0.1, 0.1, doorW1 - doorW0], [-0.03, FL + 1.1, D / 2, 0.08, 2.2, 0.06]);
   inst(frame, black);
   // dobbeltdør i lysere glass, stålhåndtak og «INNGANG» over
   const doorGlass = new THREE.MeshStandardMaterial({ color: '#2a3a40', roughness: 0.04, metalness: 0.4, envMapIntensity: 2.4 });
-  const dg = new THREE.Mesh(new THREE.PlaneGeometry(doorU1 - doorU0 - 0.08, 2.2), doorGlass);
-  dg.position.set((doorU0 + doorU1) / 2, FL + 1.1, D + 0.02);
+  const dg = new THREE.Mesh(new THREE.PlaneGeometry(doorW1 - doorW0 - 0.08, 2.2), doorGlass);
+  dg.position.set(-0.02, FL + 1.1, D / 2);
+  dg.rotation.y = -Math.PI / 2;
   G.add(dg);
-  for (const du of [-0.16, 0.16]) add(new THREE.BoxGeometry(0.03, 0.9, 0.03), M.pipe, (doorU0 + doorU1) / 2 + du, FL + 1.05, D + 0.12);
+  for (const dw of [-0.16, 0.16]) add(new THREE.BoxGeometry(0.03, 0.9, 0.03), M.pipe, -0.12, FL + 1.05, D / 2 + dw);
   {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -695,7 +665,8 @@ function entranceBlock(a: Point2, b: Point2, n: Point2, zFrom: number, zTo: numb
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     const box = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.42, 0.08), [black, black, black, black, glow(new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t }), 0.25, 1.1), black]);
-    box.position.set((doorU0 + doorU1) / 2, 3.0, D + 0.1);
+    box.position.set(-0.1, 3.0, D / 2);
+    box.rotation.y = -Math.PI / 2;
     G.add(box);
   }
   // svarte plater med fuger i østre del
@@ -706,38 +677,56 @@ function entranceBlock(a: Point2, b: Point2, n: Point2, zFrom: number, zTo: numb
     inst(seams, new THREE.MeshStandardMaterial({ color: '#0a0b0c', roughness: 0.7 }));
   }
 
-  // ---------- Repos og trapp ned mot Elgeseter gate (vest) ----------
-  const LAND = 0.7;
+  // ---------- Repos foran døra og trapp rett ned mot Elgeseter gate (vest) ----------
+  // Reposet tar imot både døra (vestveggen) og rampa langs fronten; trappa går videre mot vest.
+  const LAND = 1.8;
   const TR = 0.32;
   add(new THREE.BoxGeometry(LAND, FL - Y0, WT), stone, -LAND / 2, (FL + Y0) / 2, WT / 2);
-  // trinn ned til bakken ved foten av trappa
   const gFoot = terrainHeight(a[0] + n[0] * (WT / 2), zFrom - LAND - 1.6);
-  const nSteps = Math.max(2, Math.round((FL - gFoot) / 0.18));
+  const nSteps = Math.max(2, Math.round((FL - gFoot) / 0.17));
   const rise = (FL - gFoot) / nSteps;
   for (let k = 0; k < nSteps - 1; k++) {
     const topY = FL - (k + 1) * rise;
     add(new THREE.BoxGeometry(TR, topY - Y0, WT), stone, -LAND - (k + 0.5) * TR, (topY + Y0) / 2, WT / 2);
   }
   const uFoot = -LAND - (nSteps - 1) * TR;
-  for (const w of [0.3, WT / 2, WT - 0.1]) {
+  // rekkverk: langs begge sider av repos og trapp, og et midtrekkverk bare i selve trappa (ikke foran døra)
+  const railPost = (u: number, y: number, w: number) => {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.95, 6), M.pipe);
+    p.position.set(u, y + 0.475, w);
+    G.add(p);
+  };
+  for (const w of [0.3, WT - 0.1]) {
     const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.1, FL + 0.95, w), new THREE.Vector3(-LAND, FL + 0.95, w), new THREE.Vector3(uFoot - 0.1, gFoot + 0.95, w)]);
-    G.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.025, 6), M.pipe));
-    for (const [u, y] of [[-0.15, FL], [(-LAND + uFoot) / 2, (FL + gFoot) / 2], [uFoot - 0.05, gFoot]] as const) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.95, 6), M.pipe);
-      p.position.set(u, y + 0.475, w);
+    G.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.025, 6), M.pipe));
+    for (const [u, y] of [[-0.15, FL], [-LAND, FL], [(-LAND + uFoot) / 2, (FL + gFoot) / 2], [uFoot - 0.05, gFoot]] as const) railPost(u, y, w);
+  }
+  {
+    const w = D / 2;
+    const curve = new THREE.LineCurve3(new THREE.Vector3(-LAND - 0.1, FL + 0.95, w), new THREE.Vector3(uFoot - 0.1, gFoot + 0.95, w));
+    G.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 4, 0.025, 6), M.pipe));
+    for (const [u, y] of [[-LAND - 0.15, FL - rise], [uFoot - 0.05, gFoot]] as const) railPost(u, y, w);
+  }
+  // rullestolrampe langs hele fronten: flat ut fra reposet, heller jevnt ned til bakken ved Lyche
+  {
+    const gEnd = terrainHeight(a[0] + ex * (s0 + L) + n[0] * (D + W2 / 2), a[1] + ez * (s0 + L) + n[1] * (D + W2 / 2));
+    const yAt = (u: number) => FL + (gEnd - FL) * (u / L);
+    const shape = new THREE.Shape([new THREE.Vector2(0, Y0), new THREE.Vector2(L, Y0), new THREE.Vector2(L, gEnd), new THREE.Vector2(0, FL)]);
+    const ramp = add(new THREE.ExtrudeGeometry(shape, { depth: W2, bevelEnabled: false }), stone, 0, 0, D);
+    ramp.receiveShadow = true;
+    // rekkverk som følger hellingen: stolper, håndløper og knelist
+    const posts: number[] = [];
+    for (let u = 1.3; u < L - 0.3; u += 1.4) posts.push(u);
+    posts.push(L - 0.1);
+    for (const u of posts) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.95, 0.04), M.pipe);
+      p.position.set(u, yAt(u) + 0.475, WT - 0.1);
       G.add(p);
     }
-  }
-  // hevet gangvei med betongmur og rekkverk langs hele fronten
-  {
-    add(new THREE.BoxGeometry(L, FL - Y0, W2), M.concrete, L / 2, (FL + Y0) / 2, D + W2 / 2);
-    const rail: [number, number, number, number, number, number][] = [];
-    for (let u = 1.3; u < L; u += 1.4) rail.push([u, FL + 0.475, WT - 0.1, 0.04, 0.95, 0.04]);
-    rail.push([L, FL + 0.475, WT - 0.1, 0.04, 0.95, 0.04]);
-    rail.push([(L - 0.1) / 2, FL + 0.95, WT - 0.1, L + 0.1, 0.05, 0.05], [(L - 0.1) / 2, FL + 0.48, WT - 0.1, L + 0.1, 0.03, 0.03]);
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), M.pipe, rail.length);
-    rail.forEach(([x, y, z, w, h, d], i) => im.setMatrixAt(i, new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d))));
-    G.add(im);
+    for (const h of [0.95, 0.48]) {
+      const curve = new THREE.LineCurve3(new THREE.Vector3(-0.05, FL + h, WT - 0.1), new THREE.Vector3(L - 0.1, yAt(L - 0.1) + h, WT - 0.1));
+      G.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 2, h > 0.9 ? 0.025 : 0.016, 6), M.pipe));
+    }
   }
   return G;
 }

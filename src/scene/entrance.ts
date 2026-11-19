@@ -12,7 +12,7 @@ import { ledMaterial, LED_ASPECT } from './led';
  * Inngangspartiet mot Elgeseter gate, målt fra frontbildet (ca. 36 px per meter, kalibrert mot
  * monogramvinduene i rundbygget). Bredt og grunt: det stikker bare ca. 0,9 m ut foran rotunden.
  * Ovenfra og ned:
- *  - LED-skjerm i svart kasse på gesimsen (UKA-logoen og «27»)
+ *  - LED-skjerm i svart kasse på gesimsen (nedtelling til UKA-27)
  *  - hvit gesims med en frise av U-buer og små klosser mellom
  *  - monogramvindu som står på et smalt hvitt gesimsbånd
  *  - «STUDENTERSAMFUNDET» i hvite bokstaver

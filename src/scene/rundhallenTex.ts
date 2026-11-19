@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 
 /*
- * Canvas-teksturer til Rundhallen (etter bildet): stjernegulvet, muralfrisen, de egyptiske
- * kapitelene, treslåene på bardisken, lysfibrene i lysekronen, lysveggen og banneret.
+ * Canvas-teksturer til Rundhallen (etter bildene): stjernegulvet, de egyptiske kapitelene, Rundbaren
+ * (front, lameller, velursofa), glasstavene i lysekronen, draperiene og garderobeskiltene.
  */
 
 function rng(seed: number) {
@@ -81,73 +81,6 @@ export function starFloor(R: number, a0 = 0) {
   return t;
 }
 
-/** Muralfrisen: hvit flate med svarte tusjtegninger av trær, skyer og bølger. */
-export function muralFrieze(lengthM: number, heightM: number) {
-  const H = 256;
-  const W = Math.min(8192, Math.round((lengthM / heightM) * H));
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#e9e7e1';
-  g.fillRect(0, 0, W, H);
-  const R = rng(17);
-  g.strokeStyle = '#1d1d1f';
-  g.lineCap = 'round';
-  // skyer: rader av buer
-  for (let i = 0; i < W / 70; i++) {
-    const x = R() * W;
-    const y = H * (0.35 + R() * 0.45);
-    const n = 3 + Math.floor(R() * 5);
-    g.lineWidth = 2;
-    g.beginPath();
-    for (let k = 0; k < n; k++) {
-      const r = 10 + R() * 18;
-      g.moveTo(x + k * r * 1.4 + r, y);
-      g.arc(x + k * r * 1.4, y, r, 0, Math.PI, true);
-    }
-    g.stroke();
-  }
-  // bølger med spiraler
-  for (let i = 0; i < W / 260; i++) {
-    const x0 = R() * W;
-    const y0 = H * (0.7 + R() * 0.2);
-    g.lineWidth = 2.5;
-    g.beginPath();
-    for (let x = 0; x < 200; x += 4) g.lineTo(x0 + x, y0 + Math.sin(x / 14) * 9);
-    g.stroke();
-    g.beginPath();
-    for (let a = 0; a < Math.PI * 5; a += 0.2) g.lineTo(x0 + 200 + Math.cos(a) * a * 2.2, y0 - 10 + Math.sin(a) * a * 2.2);
-    g.stroke();
-  }
-  // trær: stamme og greiner som forgreiner seg
-  const branch = (x: number, y: number, a: number, len: number, w: number, depth: number) => {
-    if (depth <= 0 || len < 3) return;
-    const x2 = x + Math.cos(a) * len;
-    const y2 = y + Math.sin(a) * len;
-    g.lineWidth = w;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x2, y2);
-    g.stroke();
-    branch(x2, y2, a - 0.35 - R() * 0.3, len * (0.62 + R() * 0.15), w * 0.7, depth - 1);
-    branch(x2, y2, a + 0.35 + R() * 0.3, len * (0.62 + R() * 0.15), w * 0.7, depth - 1);
-    if (depth < 3) for (let k = 0; k < 3; k++) {
-      g.beginPath();
-      g.arc(x2 + (R() - 0.5) * 14, y2 + (R() - 0.5) * 14, 2 + R() * 4, 0, Math.PI * 2);
-      g.stroke();
-    }
-  };
-  for (let i = 0; i < W / 520; i++) branch(R() * W, H * 0.98, -Math.PI / 2 + (R() - 0.5) * 0.4, 48 + R() * 30, 6, 7);
-  // tynne linjer over og under
-  g.fillStyle = '#9d9a92';
-  g.fillRect(0, 0, W, 4);
-  g.fillRect(0, H - 4, W, 4);
-  const t = tex(c);
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
-}
-
 /** Egyptisk kapitel: mørk bjelle med lyse blad-/papyrusstreker. */
 export function capitalTex() {
   const c = document.createElement('canvas');
@@ -171,125 +104,6 @@ export function capitalTex() {
   const t = tex(c);
   t.wrapS = THREE.RepeatWrapping;
   return t;
-}
-
-/** Treslåer i honningfarge (bardisken). */
-export function slatsTex() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  const R = rng(9);
-  for (let x = 0; x < 256; x += 16) {
-    const l = 0.85 + R() * 0.25;
-    g.fillStyle = `rgb(${Math.round(196 * l)},${Math.round(132 * l)},${Math.round(58 * l)})`;
-    g.fillRect(x, 0, 14, 128);
-    g.fillStyle = 'rgba(60,30,10,0.6)';
-    g.fillRect(x + 14, 0, 2, 128);
-  }
-  const t = tex(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  return t;
-}
-
-/** Lysfibrene i lysekronen: loddrette tråder med lyspunkter, ujevn underkant. */
-export function fiberTex() {
-  const W = 1024;
-  const H = 512;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d')!;
-  g.clearRect(0, 0, W, H);
-  const R = rng(23);
-  for (let i = 0; i < 260; i++) {
-    const x = R() * W;
-    const len = H * (0.55 + R() * 0.45);
-    g.strokeStyle = `rgba(220,245,120,${0.25 + R() * 0.35})`;
-    g.lineWidth = 1 + R() * 1.2;
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x + (R() - 0.5) * 6, len);
-    g.stroke();
-    for (let k = 0; k < 8; k++) {
-      const y = R() * len;
-      g.fillStyle = `rgba(250,255,190,${0.6 + R() * 0.4})`;
-      g.beginPath();
-      g.arc(x, y, 1.2 + R() * 1.6, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  const t = tex(c);
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
-}
-
-/** Lysvegg med firkantede lyspaneler (blåhvite). */
-export function lightWallTex() {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 384;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#1b1d24';
-  g.fillRect(0, 0, 256, 384);
-  for (let r = 0; r < 3; r++)
-    for (let k = 0; k < 2; k++) {
-      const x = 28 + k * 116;
-      const y = 28 + r * 118;
-      const gr = g.createRadialGradient(x + 50, y + 50, 4, x + 50, y + 50, 60);
-      gr.addColorStop(0, '#ffffff');
-      gr.addColorStop(0.4, '#b9c9ff');
-      gr.addColorStop(1, '#3a4a8a');
-      g.fillStyle = gr;
-      g.fillRect(x, y, 100, 100);
-    }
-  return tex(c);
-}
-
-/** «Velkommen til Samfundet»-banner med fargerike penselstrøk. */
-export function welcomeBanner() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 384;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#f2f0ea';
-  g.fillRect(0, 0, 512, 384);
-  g.fillStyle = '#1b1b1d';
-  g.font = '700 34px "Helvetica Neue", Arial, sans-serif';
-  g.fillText('VELKOMMEN TIL SAMFUNDET', 24, 56);
-  const cols = ['#e63b2e', '#f39c1f', '#f4d03f', '#3cae5a', '#2f80c9', '#7b4bbf', '#d6336c'];
-  cols.forEach((col, i) => {
-    g.fillStyle = col;
-    g.beginPath();
-    const y = 110 + i * 34;
-    g.moveTo(30, y);
-    g.bezierCurveTo(160, y - 18, 300, y + 22, 470, y - 6);
-    g.lineTo(470, y + 22);
-    g.bezierCurveTo(300, y + 40, 160, y + 6, 30, y + 26);
-    g.closePath();
-    g.fill();
-  });
-  return tex(c);
-}
-
-/** TV-skjermen over trappeåpningen: UKA 27 på mørkeblå bunn. */
-export function tvTex() {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 288;
-  const g = c.getContext('2d')!;
-  const gr = g.createLinearGradient(0, 0, 512, 288);
-  gr.addColorStop(0, '#0f1f4a');
-  gr.addColorStop(1, '#2a5fb0');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 512, 288);
-  g.fillStyle = '#ffffff';
-  g.textAlign = 'center';
-  g.font = '800 96px "Helvetica Neue", Arial, sans-serif';
-  g.fillText('UKA 27', 256, 160);
-  g.font = '500 30px "Helvetica Neue", Arial, sans-serif';
-  g.fillText('Studentersamfundet i Trondheim', 256, 220);
-  return tex(c);
 }
 
 /**
@@ -420,5 +234,179 @@ export function stairTiles(shift = 0) {
   g.stroke();
   const t = tex(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Lyse, smale lameller på toppen av ringen rundt Rundbaren. */
+export function paleSlatsTex() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#2a2a2c';
+  g.fillRect(0, 0, 256, 64);
+  const R = rng(17);
+  for (let x = 0; x < 256; x += 16) {
+    const l = 0.88 + R() * 0.12;
+    g.fillStyle = `rgb(${Math.round(232 * l)},${Math.round(228 * l)},${Math.round(218 * l)})`;
+    g.fillRect(x + 3, 0, 10, 64);
+  }
+  const t = tex(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Marineblå velur med knapper (sofaryggen rundt Rundbaren). */
+export function tuftTex() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#1d2a4a';
+  g.fillRect(0, 0, 256, 256);
+  const R = rng(5);
+  for (let i = 0; i < 3000; i++) {
+    g.fillStyle = `rgba(${R() < 0.5 ? '255,255,255' : '0,0,0'},0.04)`;
+    g.fillRect(R() * 256, R() * 256, 2, 2);
+  }
+  // knapperader forskjøvet annenhver rad, med små folder ut fra hver knapp
+  for (const [x, y] of [
+    [64, 64],
+    [192, 64],
+    [0, 192],
+    [128, 192],
+    [256, 192],
+  ]) {
+    const gr = g.createRadialGradient(x, y, 2, x, y, 40);
+    gr.addColorStop(0, 'rgba(0,0,0,0.45)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(x - 40, y - 40, 80, 80);
+    g.fillStyle = '#b4566a';
+    g.beginPath();
+    g.arc(x, y, 5, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = tex(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Bardiskens front: dyp grønn med messingbokstavene RUNDBAREN. */
+export function rundbarenTex() {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 384;
+  const g = c.getContext('2d')!;
+  const gr = g.createLinearGradient(0, 0, 0, 384);
+  gr.addColorStop(0, '#2c6a5c');
+  gr.addColorStop(0.5, '#164a44');
+  gr.addColorStop(1, '#0d2c33');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 1024, 384);
+  g.fillStyle = '#e8c48a';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '600 74px "Futura", "Avenir Next Condensed", "Arial Narrow", sans-serif';
+  (g as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '14px';
+  g.fillText('RUNDBAREN', 512, 120);
+  return tex(c);
+}
+
+/** Skilt over garderobeluka: mørke bokstaver rett på veggen (gjennomsiktig bakgrunn). */
+export function signTex(text: string) {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 160;
+  const g = c.getContext('2d')!;
+  g.clearRect(0, 0, 1024, 160);
+  g.fillStyle = '#2b2d2c';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '700 112px "Futura", "Avenir Next Condensed", "Arial Narrow", sans-serif';
+  g.fillText(text, 512, 84);
+  return tex(c);
+}
+
+/** Draperiene øverst på veggen: røde festonger med folder og hengende kaskader mellom (gjennomsiktig under). */
+export function drapeTex() {
+  const W = 1024;
+  const H = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.clearRect(0, 0, W, H);
+  const n = 2; // festonger per flis
+  const w = W / n;
+  // festongene: lagvise buer, mørkere i foldene
+  for (let i = 0; i < n; i++) {
+    const x0 = i * w;
+    const layers = 6;
+    for (let k = layers; k >= 0; k--) {
+      const sag = 40 + (k / layers) * 150;
+      g.beginPath();
+      g.moveTo(x0 - 4, 0);
+      g.lineTo(x0 + w + 4, 0);
+      g.lineTo(x0 + w + 4, 18);
+      g.quadraticCurveTo(x0 + w / 2, 18 + sag * 2, x0 - 4, 18);
+      g.closePath();
+      const gr = g.createLinearGradient(0, 0, 0, 20 + sag);
+      const lit = 0.55 + 0.45 * (1 - k / layers);
+      gr.addColorStop(0, `rgb(${Math.round(90 * lit)},${Math.round(22 * lit)},${Math.round(18 * lit)})`);
+      gr.addColorStop(0.75, `rgb(${Math.round(200 * lit)},${Math.round(80 * lit)},${Math.round(44 * lit)})`);
+      gr.addColorStop(1, `rgb(${Math.round(120 * lit)},${Math.round(34 * lit)},${Math.round(22 * lit)})`);
+      g.fillStyle = gr;
+      g.fill();
+    }
+  }
+  // kaskadene der festongene møtes
+  for (let i = 0; i <= n; i++) {
+    const x = i * w;
+    for (let k = 0; k < 5; k++) {
+      const dx = (k - 2) * 9;
+      const gr = g.createLinearGradient(x + dx - 9, 0, x + dx + 9, 0);
+      gr.addColorStop(0, '#4a1210');
+      gr.addColorStop(0.5, '#b34a2a');
+      gr.addColorStop(1, '#4a1210');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(x + dx - 9, 0);
+      g.lineTo(x + dx + 9, 0);
+      g.lineTo(x + dx + 7, H - 20 - Math.abs(k - 2) * 26);
+      g.lineTo(x + dx - 7, H - 34 - Math.abs(k - 2) * 26);
+      g.closePath();
+      g.fill();
+    }
+  }
+  // stanga/kappen øverst
+  g.fillStyle = '#3c0f0c';
+  g.fillRect(0, 0, W, 14);
+  const t = tex(c);
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Glasstavene i lysekronen: tette, loddrette staver med lys kant nederst (hvit, fargelegges i materialet). */
+export function glassRodsTex() {
+  const W = 512;
+  const H = 256;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.clearRect(0, 0, W, H);
+  const R = rng(41);
+  for (let x = 2; x < W; x += 7) {
+    const a = 0.35 + R() * 0.45;
+    const gr = g.createLinearGradient(0, 0, 0, H);
+    gr.addColorStop(0, `rgba(255,255,255,${a * 0.5})`);
+    gr.addColorStop(0.85, `rgba(255,255,255,${a})`);
+    gr.addColorStop(1, 'rgba(255,255,255,1)');
+    g.fillStyle = gr;
+    g.fillRect(x, 0, 3, H);
+  }
+  const t = tex(c);
+  t.wrapS = THREE.RepeatWrapping;
   return t;
 }

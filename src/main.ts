@@ -67,24 +67,25 @@ scene.add(dal.group);
 let surroundings: THREE.Object3D | null = null;
 // lasteskjermen (index.html): fremdriften følger kartfila, og skjermen tones ut når kartet er lagt inn
 const loader = document.getElementById('laster');
-const setLoading = (frac: number, text?: string) => {
-  const bar = loader?.querySelector<HTMLElement>('.laster-linje i');
-  if (bar) bar.style.width = `${Math.round(4 + 96 * Math.min(1, frac))}%`;
-  const label = loader?.querySelector('.laster-tekst');
-  if (label && text) label.textContent = text;
+// UKA-logoen fylles nedenfra med en bølgende rød flate; nivået går fra under bokstavene (581) til over (-40)
+const loaderLevel = loader?.querySelector<SVGGElement>('.laster-niva');
+const setLoading = (frac: number) => {
+  const f = Math.max(0.04, Math.min(1, frac));
+  if (loaderLevel) loaderLevel.style.transform = `translateY(${(581 - 621 * f).toFixed(1)}px)`;
+  loader?.setAttribute('aria-valuenow', String(Math.round(100 * f)));
 };
 const hideLoading = () => {
   if (!loader || loader.classList.contains('ferdig')) return;
   loader.classList.add('ferdig');
   setTimeout(() => loader.remove(), 700);
 };
-setLoading(0, 'Laster kartet over byen …');
+setLoading(0);
 new GLTFLoader()
   .loadAsync('/kontekst/omgivelser.glb', (e) => {
     if (e.total) setLoading(0.9 * (e.loaded / e.total));
   })
   .then((gltf) => {
-    setLoading(0.92, 'Planter trær …');
+    setLoading(0.92);
     const ground: THREE.Mesh[] = [];
     gltf.scene.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -115,7 +116,7 @@ new GLTFLoader()
     addStreets((x, z) => (inHole(x, z) ? terrainHeight(x, z) : mapHeight(x, z) ?? terrainHeight(x, z)));
     applyVisibility();
     // kompiler shaderne før skjermen forsvinner, så første bilde ikke hakker
-    setLoading(0.97, 'Gjør klar …');
+    setLoading(0.97);
     return renderer.compileAsync(scene, camera).catch(() => {});
   })
   .catch(() => {
@@ -127,7 +128,10 @@ new GLTFLoader()
     requestAnimationFrame(() => requestAnimationFrame(hideLoading));
   });
 function addStreets(h: (x: number, z: number) => number) {
-  const streets = buildStreets(h);
+  // ingen gatelys tett inntil rundbygget (ett havnet midt foran plakaten ved Sesam)
+  const rot = (building.massing ?? []).find((m) => m.circle)?.circle;
+  const nearRotunda = (x: number, z: number) => !!rot && Math.hypot(x - rot.center[0], z - rot.center[1]) < rot.radius + 2;
+  const streets = buildStreets(h, nearRotunda);
   clip(streets);
   exterior.group.add(streets);
 }
@@ -203,6 +207,31 @@ for (const root of [sal.group, ...interiors.values()])
   root.traverse((o) => {
     if ((o as THREE.Light).isLight && o !== salHemi) interiorLights.add(o as THREE.Light);
   });
+// Lysene i Storsal-modus deles i salen og etasjen under (Rundhallen, Bodegaen, Gangen). Hvert punktlys
+// regnes ut for hver piksel uansett hvor det står, så bare lysene på nivået kameraet ser på er på
+// (alle 19 samtidig ga ca. 30 ms GPU-tid per bilde på retinaskjerm; salen alene ca. 9 ms).
+const salLevelLights = { sal: [] as THREE.Light[], under: [] as THREE.Light[] };
+sal.group.getObjectByName('storsalen-lys')?.traverse((o) => {
+  if ((o as THREE.Light).isLight) salLevelLights.sal.push(o as THREE.Light);
+});
+sal.group.getObjectByName('rundhallen')?.traverse((o) => {
+  if ((o as THREE.Light).isLight) salLevelLights.under.push(o as THREE.Light);
+});
+let salUnder: boolean | null = null;
+/** Ser kameraet ned i Rundhallen (blikkpunktet under salgulvet)? */
+const lookingUnder = () => sal.group.worldToLocal(controls.target.clone()).y < -0.5;
+function setSalLevel(under: boolean) {
+  salUnder = under;
+  for (const l of salLevelLights.sal) l.visible = !under;
+  for (const l of salLevelLights.under) l.visible = under;
+}
+/** Kompilerer shaderne for det andre lysnivået i bakgrunnen, så første bytte ikke hakker. */
+function precompileOtherSalLevel() {
+  const now = salUnder ?? false;
+  setSalLevel(!now);
+  void renderer.compileAsync(scene, camera).catch(() => {});
+  setSalLevel(now);
+}
 
 // --- Lokaler i røntgen --------------------------------------------------------
 // Et valgt lokale vises i røntgen: bygget tegnes som vanlig og blekes med et halvgjennomsiktig lag over
@@ -700,6 +729,8 @@ function applyVisibility() {
             : // Minglehallen synes gjennom glasset utenfra; de andre bare når bygget snittes
               (name === 'nybygg-plan1' && ute) || (full && !name.startsWith('bakrom'));
   for (const l of interiorLights) l.visible = inside;
+  if (inside) setSalLevel(lookingUnder());
+  else salUnder = null;
   if (salHemi) salHemi.visible = inside;
   setClipY(full ? cutHeight! : 1e4);
 }
@@ -880,13 +911,14 @@ function setMode(m: Mode) {
   mode = m;
   ui.setMode(m);
   ui.showInfo(null);
-  ui.placeLabel(null);
   const inside = m === 'storsalen';
   applyVisibility();
   outLights.visible = !inside;
   plans.root.visible = m === 'planer';
   // nærplanet: lite inne i salen, større ute (gir mye bedre dybdepresisjon, så tette flater ikke flimrer)
   camera.near = inside ? 0.1 : 0.5;
+  // vidvinkel inne i salen, så man ser mer av rommet fra hver kameravinkel
+  camera.fov = inside ? 60 : 38;
   camera.updateProjectionMatrix();
   applyLook();
 
@@ -896,6 +928,7 @@ function setMode(m: Mode) {
     controls.minPolarAngle = 0.05;
     controls.maxPolarAngle = Math.PI * 0.94;
     goStation(station ?? 0);
+    setTimeout(precompileOtherSalLevel, 500);
   } else {
     station = null;
     ui.setStation(null);
@@ -968,7 +1001,7 @@ function clampInside() {
   if (fly.active) return; // flyturen mellom stasjonene går rett gjennom salgulvet
   const p = sal.group.worldToLocal(camera.position.clone());
   // Rundhallen når blikkpunktet ligger under salgulvet
-  const under = sal.group.worldToLocal(controls.target.clone()).y < -0.5;
+  const under = lookingUnder();
   const inStage = !under && p.x > SAL.stageX[0] + 0.3 && p.x < SAL.stageX[1] - 0.3 && p.z > 8 && p.z < SAL.stageBack - 0.4;
   const r = Math.hypot(p.x, p.z);
   // gangen opp til Origo går ut av Rundhallen mot øst
@@ -1046,7 +1079,6 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
     ui.showInfo({ kind: 'room', room: r.room, floorName: r.floor.name, spots: building.spots.filter((s) => s.roomId === r.room.id) });
   }
 });
-document.querySelector('.enter-label')?.addEventListener('click', () => setMode('storsalen'));
 
 // --- Størrelse ------------------------------------------------------------
 function resize() {
@@ -1055,7 +1087,10 @@ function resize() {
   camera.aspect = w / h;
   const side = document.querySelector<HTMLElement>('.side');
   const offset = w > 700 && side ? (side.offsetLeft + side.offsetWidth) / 2 : 0;
-  camera.setViewOffset(w, h, -offset, 0, w, h);
+  // mobil: panelet er et bunnark, så kameraet sentreres i den synlige delen over det
+  const sheetOpen = w <= 700 && side && !side.classList.contains('collapsed') && !document.body.classList.contains('touring');
+  const offsetY = sheetOpen ? side.offsetHeight / 2 : 0;
+  camera.setViewOffset(w, h, -offset, offsetY, w, h);
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);
@@ -1153,7 +1188,6 @@ setMode('ute');
 
 // --- Render-løkke ---------------------------------------------------------
 const clock = new THREE.Clock();
-const tmp = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   const k = 1 - Math.exp(-dt * 4);
@@ -1237,13 +1271,11 @@ renderer.setAnimationLoop(() => {
     scene.fog.near = Math.max(450, dist * 0.8 + 200);
     scene.fog.far = scene.fog.near + 1000;
   }
-  if (mode === 'storsalen') clampInside();
-
-  if (mode === 'ute' && place === 'samfundet' && exterior.rotundaTop && !fly.active && !focus && cutHeight === null) {
-    tmp.copy(exterior.rotundaTop).project(camera);
-    const r = renderer.domElement.getBoundingClientRect();
-    ui.placeLabel(tmp.z < 1 ? { x: r.left + ((tmp.x + 1) / 2) * r.width, y: r.top + ((1 - tmp.y) / 2) * r.height } : null);
-  } else if (mode === 'ute') ui.placeLabel(null);
+  if (mode === 'storsalen') {
+    clampInside();
+    const under = lookingUnder();
+    if (under !== salUnder) setSalLevel(under);
+  }
 
   renderFrame();
 });

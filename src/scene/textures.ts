@@ -152,6 +152,14 @@ export function frieze(): THREE.CanvasTexture {
   return texture(c);
 }
 
+/** Kransen midt i taket: mørkerød meander på krem (som båndet rundt den hvite takflata). */
+export function kransBand(): THREE.CanvasTexture {
+  const [c, g] = canvas(1024, 160);
+  drawMeander(g, 0, 0, 1024, 160, 5, PAL.friezeRed, PAL.cream);
+  noise(g, 1024, 160, 6, 11);
+  return texture(c);
+}
+
 /** Sceneskjørtet: rødt med meanderbord nederst (v = 1 er nederst på sidene av ekstruderingen). */
 export function stageSkirt(): THREE.CanvasTexture {
   const [c, g] = canvas(512, 256);
@@ -159,6 +167,81 @@ export function stageSkirt(): THREE.CanvasTexture {
   g.fillRect(0, 0, 512, 256);
   drawMeander(g, 0, 0, 512, 70, 4, PAL.cream, '#7e1714');
   noise(g, 512, 256, 8, 9);
+  return texture(c);
+}
+
+/** Sceneteppet i portalen: mørkerød fløyel med en krem firkantbølge like over nederkanten.
+ *  Én flis er ca. 2 m bred og hele teppehøyden (ca. 5,3 m). */
+export function stageCurtain(): THREE.CanvasTexture {
+  const [c, g] = canvas(512, 1360);
+  g.fillStyle = '#4c0913';
+  g.fillRect(0, 0, 512, 1360);
+  // svake, loddrette striper i fløyelen
+  const r = rng(31);
+  for (let i = 0; i < 60; i++) {
+    const x = r() * 512;
+    g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,0.10)' : 'rgba(255,90,110,0.06)';
+    g.fillRect(x, 0, 2 + r() * 10, 1360);
+  }
+  // firkantbølgen: bunnen ca. 0,1 m og toppen ca. 0,4 m over nederkanten, ca. 0,4 m per periode
+  const pxm = 512 / 2;
+  const yb = 1360 - 0.1 * pxm;
+  const yt = 1360 - 0.42 * pxm;
+  const P = 0.4 * pxm;
+  g.strokeStyle = '#e9dcc0';
+  g.lineWidth = 0.045 * pxm;
+  g.lineJoin = 'miter';
+  g.beginPath();
+  g.moveTo(0, yb);
+  for (let x = 0; x < 512; x += P) {
+    g.lineTo(x + P * 0.25, yb);
+    g.lineTo(x + P * 0.25, yt);
+    g.lineTo(x + P * 0.75, yt);
+    g.lineTo(x + P * 0.75, yb);
+    g.lineTo(x + P, yb);
+  }
+  g.stroke();
+  noise(g, 512, 1360, 10, 33);
+  return texture(c);
+}
+
+/** Bildet på projektorlerretene over utgangene: en mørk presentasjonsside med tittel, tekst og logo. */
+export function projectorSlide(): THREE.CanvasTexture {
+  const [c, g] = canvas(1024, 576);
+  const bg = g.createLinearGradient(0, 0, 1024, 576);
+  bg.addColorStop(0, '#15171f');
+  bg.addColorStop(1, '#22252f');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 1024, 576);
+  g.fillStyle = '#e0457b';
+  g.font = 'bold 30px Inter, Helvetica, Arial, sans-serif';
+  g.fillText('UKA-27 · STORSALEN', 300, 52);
+  g.fillStyle = '#f2f2f4';
+  g.font = 'bold 44px Inter, Helvetica, Arial, sans-serif';
+  g.fillText('Velkommen til Samfundet', 60, 130);
+  // tekstlinjer
+  const r = rng(77);
+  g.fillStyle = 'rgba(230,232,238,0.75)';
+  for (let i = 0; i < 9; i++) {
+    if (i === 5) continue;
+    g.fillRect(60, 180 + i * 34, 420 + r() * 220, 12);
+  }
+  // logo: en enkel lysende sirkel med «U»
+  const lg = g.createRadialGradient(850, 320, 10, 850, 320, 150);
+  lg.addColorStop(0, 'rgba(255,255,255,0.25)');
+  lg.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = lg;
+  g.fillRect(680, 160, 340, 340);
+  g.strokeStyle = '#f5f5f7';
+  g.lineWidth = 10;
+  g.beginPath();
+  g.arc(850, 320, 95, 0, Math.PI * 2);
+  g.stroke();
+  g.fillStyle = '#f5f5f7';
+  g.font = 'bold 120px Inter, Helvetica, Arial, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText('U', 850, 328);
   return texture(c);
 }
 

@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { glow } from './glow';
 import { buildGangen, gangOpening } from './gangen';
 import { mergeStatic } from './merge';
-import { capitalTex, fiberTex, lightWallTex, muralFrieze, slatsTex, starFloor, tvTex, welcomeBanner } from './rundhallenTex';
+import { capitalTex, drapeTex, glassRodsTex, paleSlatsTex, rundbarenTex, signTex, starFloor, tuftTex } from './rundhallenTex';
 
 /*
  * Rundhallen og Bodegaen under Storsalen, inngangstrappa og de lange trappene opp til salen, i
@@ -13,15 +12,15 @@ import { capitalTex, fiberTex, lightWallTex, muralFrieze, slatsTex, starFloor, t
  * GB-tegningen for plan 1 (de lange trappene i ytterringen).
  *
  *  - Hovedinngangen fra Elgeseter gate: vestibyl ca. 1,1 m under Rundhallen, og rett innenfor en trapp
- *    opp til åpningen i ringveggen (fra ca. r 13,6 til r 11,5), med TV over åpningen.
+ *    opp til åpningen i ringveggen (fra ca. r 13,6 til r 11,5).
  *  - Rundhallen (gulv 5,5 m under salgulvet) er én etasje, ca. 3,9 m under det flate taket, med en
  *    høyere takkasse innenfor søyleringen. Over taket ligger dekket opp til salgulvet. Rundhallen går ut
  *    til salens ringvegg (r 11,5).
- *  - Innredet etter bilde: tolv mørke søyler (r ca. 5,5) med egyptiske bjellekapiteler, ringbjelke med
- *    hvit muralfrise (svarte tusjtegninger) rundt takkassen, stor sylinderformet lysekrone av gulgrønne
- *    lysfibrer, mørkt terrazzogulv med tolvtakket stjerne og lyspunkt i midten, bar med treslåfront og
- *    LED-list i sørvest (banner og lysvegg bak), garderobe med turkise paneler i nordvest, ståbord og
- *    sorte sofaer.
+ *  - Innredet etter bilde (nytt design): tolv mørke søyler (r ca. 5,5) med egyptiske bjellekapiteler,
+ *    glatt takkasse med lysekrone av blå og grønne glasstaver, mørkt terrazzogulv med tolvtakket stjerne,
+ *    Rundbaren midt i rommet (en ring med marineblå sofa utenpå og tre åpninger: mot inngangen og på
+ *    hver side av baren innerst), røde draperier øverst på veggen rundt hele, mørkt brystpanel med
+ *    vegglamper, og garderobe A–D som innebygde luker i veggen.
  *  - Bodegaen ligger under Rundhallen (U2, kote ca. 13,4): søylene fortsetter ned, buet bar i sørvest
  *    (GB-Plan1). På det gamle snittet var dette et kryperom; Bodegaen er gravd ut senere.
  *  - I ytterringen (r ca. 11,75–13,75) går to lange, buede trapper med repos: i nordvest
@@ -155,8 +154,7 @@ export function buildRundhallen(): THREE.Group {
   };
 
   // ================= Rundhallen (én etasje, innredet etter bildet) =================
-  // Sett fra midten mot inngangen i vest: baren til venstre (sørvest), garderoben med de turkise
-  // panelene til høyre (nordvest), TV over trappeåpningen, sofaer på hver side av den.
+  // Rundbaren i midten, garderobe A–D som luker i veggen, draperier øverst rundt hele.
   const dark = new THREE.MeshStandardMaterial({ color: '#262628', roughness: 0.5, metalness: 0.15 });
   const darkWall = new THREE.MeshStandardMaterial({ color: '#3a383b', roughness: 0.8 });
   const plasterWall = new THREE.MeshStandardMaterial({ color: '#cfc6b8', roughness: 0.9, side: THREE.DoubleSide });
@@ -216,14 +214,9 @@ export function buildRundhallen(): THREE.Group {
       b.position.copy(polar((RB1 + RW) / 2, a, YC - 0.15));
       b.rotation.y = -rad(a);
     }
-    // muralfrisen: hvit flate med svarte tusjtegninger, sett innenfra
-    const fr = new THREE.MeshStandardMaterial({ map: muralFrieze(2 * Math.PI * RB0, yK1 - yBeam), roughness: 0.85, side: THREE.BackSide });
-    fr.emissive.set('#ffffff');
-    fr.emissiveMap = fr.map;
-    fr.emissiveIntensity = 0.3;
-    const f = new THREE.Mesh(new THREE.CylinderGeometry(RB0, RB0, yK1 - yBeam, 128, 1, true), fr);
-    f.position.y = (yK1 + yBeam) / 2;
-    G.add(f);
+    // glatt kant rundt takkassen (ingen dekor), med en mørk list nederst
+    G.add(arc(RB0, 0, 360, yBeam, yK1, ceilMat));
+    G.add(arc(RB0 - 0.02, 0, 360, yBeam, yBeam + 0.12, dark));
     // nedfelte spotter i det flate taket
     const spot = glow(new THREE.MeshStandardMaterial({ color: '#fff8ea', emissive: '#ffe8c4' }), 1.4, 1.4);
     const spotGeo = new THREE.CircleGeometry(0.09, 16);
@@ -265,156 +258,151 @@ export function buildRundhallen(): THREE.Group {
     }
   }
 
-  // lysekronen: stor sylinder av gulgrønne lysfibrer som henger fra takkassen
+  // lysekronen: klaser av blå, turkise og grønne glasstaver i ulike høyder, med to lyspærer inni
   {
-    const fib = (r: number, h: number, rep: number) => {
-      const t = fiberTex();
-      t.repeat.set(rep, 1);
-      const m = new THREE.MeshBasicMaterial({
-        map: t,
-        color: '#e9ff9c',
-        transparent: true,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 64, 1, true), m);
-      c.position.y = yK2 - h / 2;
+    const rodsTex = glassRodsTex();
+    const cols = ['#2f74ff', '#2cc8ff', '#2fe06a', '#5a4cff', '#1fb8a0'];
+    const mats = cols.map(
+      (col) =>
+        new THREE.MeshBasicMaterial({ map: rodsTex, color: col, opacity: 0.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    const top = yK2 - 0.35;
+    const cluster = (r: number, h: number, x: number, z: number, k: number) => {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 40, 1, true), mats[k % mats.length]);
+      c.position.set(x, top - h / 2, z);
       G.add(c);
     };
-    fib(1.55, 2.3, 4);
-    fib(1.2, 2.0, 3);
-    fib(0.8, 1.6, 2);
-    disk(1.6, yK2 - 0.02, glow(new THREE.MeshStandardMaterial({ color: '#f4ffd0', emissive: '#e4ff8a' }), 1.3, 1.3), false);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.58, 0.03, 8, 96), rail);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = yK2 - 0.05;
-    G.add(rim);
-    const cl = new THREE.PointLight(0xe8ff9a, 30, 16, 2);
-    cl.position.y = yK2 - 1.6;
+    cluster(0.6, 1.25, 0, 0, 0);
+    for (let k = 0; k < 7; k++) {
+      const a = rad(k * (360 / 7) + 10);
+      cluster(0.42, 0.8 + ((k * 37) % 5) * 0.09, 0.85 * Math.cos(a), 0.85 * Math.sin(a), k + 1);
+    }
+    for (let k = 0; k < 11; k++) {
+      const a = rad(k * (360 / 11) + 25);
+      cluster(0.3, 0.55 + ((k * 53) % 4) * 0.08, 1.45 * Math.cos(a), 1.45 * Math.sin(a), k + 3);
+    }
+    // oppheng: en lav, rund skive under takkassen
+    const plate = add(new THREE.CylinderGeometry(1.75, 1.75, 0.08, 64), ceilMat);
+    plate.position.y = top + 0.04;
+    G.add(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, yK2 - top, 6), rail).translateY((yK2 + top) / 2));
+    const bulb = glow(new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#f4f8ff' }), 2.2, 2.2);
+    for (const x of [-0.45, 0.45]) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), bulb);
+      b.position.set(x, top - 0.45, 0.15);
+      G.add(b);
+    }
+    const cl = new THREE.PointLight(0x8cc4ff, 26, 14, 2);
+    cl.position.y = top - 0.7;
     G.add(cl);
   }
 
-  // diskene: buet front med honningfargede treslåer, mørk plate og LED-list nederst
-  const slats = slatsTex();
-  slats.repeat.set(3.6, 1);
-  const slatMat = new THREE.MeshStandardMaterial({ map: slats, roughness: 0.6, side: THREE.DoubleSide });
-  const counter = (a0: number, a1: number) => {
-    add(sector(8.45, 9.1, a0, a1, Y0, Y0 + 1.02), dark);
-    add(sector(8.32, 9.18, a0, a1, Y0 + 1.02, Y0 + 1.08), counterTop);
-    G.add(arc(8.43, a0, a1, Y0 + 0.08, Y0 + 1.02, slatMat));
-    G.add(arc(8.42, a0, a1, Y0 + 0.02, Y0 + 0.07, led));
-  };
-  /** Flate på ringveggen (sett innenfra, teksten speilvendes ikke). */
-  const wallPanel = (a0: number, a1: number, y0: number, y1: number, map: THREE.Texture, emissive: number) => {
-    map.repeat.x = -1;
-    map.offset.x = 1;
-    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.7, side: THREE.DoubleSide });
-    if (emissive > 0) {
-      m.emissive.set('#ffffff');
-      m.emissiveMap = map;
-      glow(m, emissive, emissive);
+  // ---------- Rundbaren: en ring midt i rommet ----------
+  // Ringen er en lav vegg (sofarygg) med lyse lameller på toppen. Utenpå går en marineblå velursofa med
+  // messingsokkel og LED-lys, unntatt bak baren. Tre åpninger: mot inngangen (vest) og på hver side av
+  // baren, som står innerst (øst) med front mot inngangen. Innenfor ringen, der det ikke er bar: hylle
+  // langs ringen med barkrakker.
+  {
+    const rIn = 3.1;
+    const rOut = 3.4;
+    const rSofa = 4.05;
+    const wallTop = Y0 + 1.15;
+    const slatTop = Y0 + 1.5;
+    const bar: [number, number] = [55, 125]; // baren (innerst, øst)
+    const sofaArcs: [number, number][] = [
+      [140, 258],
+      [282, 400],
+    ];
+    const ringArcs: [number, number][] = [...sofaArcs, bar];
+    const velvetMap = tuftTex();
+    const velvet = new THREE.MeshStandardMaterial({ map: velvetMap, roughness: 0.95 });
+    const velvetPlain = new THREE.MeshStandardMaterial({ color: '#1d2a4a', roughness: 0.95 });
+    const brass = new THREE.MeshStandardMaterial({ color: '#b8893e', roughness: 0.35, metalness: 0.8 });
+    const slatMap = paleSlatsTex();
+    const darkWood = new THREE.MeshStandardMaterial({ color: '#2a211c', roughness: 0.6 });
+    for (const [a0, a1] of ringArcs) {
+      const len = rad(a1 - a0) * rOut;
+      add(sector(rIn, rOut, a0, a1, Y0, wallTop), sofaArcs.some((s) => s[0] === a0) ? velvetPlain : darkWood);
+      // lamellene: smal skjerm på toppen, med mørk list over
+      const sm = slatMap.clone();
+      sm.repeat.set(len / 1.0, 1);
+      sm.needsUpdate = true;
+      const slatMat = new THREE.MeshStandardMaterial({ map: sm, roughness: 0.7, side: THREE.DoubleSide });
+      G.add(arc((rIn + rOut) / 2 + 0.05, a0, a1, wallTop, slatTop, slatMat));
+      G.add(arc((rIn + rOut) / 2 - 0.05, a0, a1, wallTop, slatTop, slatMat));
+      add(sector(rIn + 0.02, rOut - 0.02, a0, a1, wallTop, slatTop - 0.04), darkWood);
+      add(sector(rIn - 0.02, rOut + 0.02, a0, a1, slatTop - 0.04, slatTop), counterTop);
     }
-    G.add(arc(RW - 0.04, a0, a1, y0, y1, m));
-  };
-
-  // baren (sørvest): disk, bakdisk med lyshylle, banneret og lysveggen på veggen bak
-  {
-    counter(200, 246);
-    add(sector(RW - 0.6, RW - 0.05, 204, 228, Y0, Y0 + 0.95), dark);
-    add(sector(RW - 0.65, RW - 0.05, 204, 228, Y0 + 0.95, Y0 + 1.0), counterTop);
-    add(sector(RW - 0.32, RW - 0.06, 205, 227, Y0 + 1.45, Y0 + 1.49), led);
-    wallPanel(206, 224, Y0 + 1.75, Y0 + 3.4, welcomeBanner(), 0.25);
-    wallPanel(232, 243, Y0 + 0.8, Y0 + 3.3, lightWallTex(), 1.2);
-    const l = new THREE.PointLight(0xffc48a, 16, 12, 2);
-    l.position.copy(polar(9.8, 223, Y0 + 3.0));
-    G.add(l);
-  }
-
-  // garderoben (nordvest): samme disk, turkise paneler og klesstativ bak
-  {
-    counter(294, 340);
-    const teal = glow(new THREE.MeshStandardMaterial({ color: '#3d97a3', emissive: '#2f8f9c', roughness: 0.6, side: THREE.DoubleSide }), 0.35, 0.35);
-    G.add(arc(RW - 0.04, 294, 340, Y0, Y0 + 2.8, teal));
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 24; i++) pts.push(polar(10.6, 297 + (40 * i) / 24, Y0 + 1.95));
-    G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.02, 6), rail));
-    const coats = new THREE.InstancedMesh(new THREE.BoxGeometry(0.42, 0.95, 0.09), new THREE.MeshStandardMaterial({ roughness: 0.9 }), 44);
-    const R = (() => {
-      let s = 11;
-      return () => (s = (s * 16807) % 2147483647) / 2147483647;
-    })();
-    const palette = ['#2b2b30', '#3d4a5c', '#5a3b2e', '#1e2a22', '#6b6f74', '#8a2f2f', '#c9b89a', '#24324f'];
-    const m4 = new THREE.Matrix4();
-    const q = new THREE.Quaternion();
-    let n = 0;
-    for (let i = 0; i < 44; i++) {
-      if (R() < 0.18) continue; // ledige knagger
-      const a = 297.5 + (39 * i) / 43;
-      const h = 0.85 + R() * 0.25;
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -rad(a));
-      coats.setMatrixAt(n, m4.compose(polar(10.6, a, Y0 + 1.95 - h / 2), q, new THREE.Vector3(1, h / 0.95, 1)));
-      coats.setColorAt(n, new THREE.Color(palette[Math.floor(R() * palette.length)]));
-      n++;
+    // sofaen utenpå: tuftet rygg, sete, messingsokkel med varm LED under
+    for (const [a0, a1] of sofaArcs) {
+      const back = velvetMap.clone();
+      back.repeat.set((rad(a1 - a0) * rOut) / 0.75, 1);
+      back.needsUpdate = true;
+      const backMat = new THREE.MeshStandardMaterial({ map: back, roughness: 0.95, side: THREE.DoubleSide });
+      G.add(arc(rOut + 0.01, a0, a1, Y0 + 0.46, wallTop - 0.02, backMat));
+      add(sector(rOut, rSofa, a0, a1, Y0 + 0.1, Y0 + 0.46), velvet);
+      add(sector(rOut, rSofa - 0.05, a0, a1, Y0, Y0 + 0.1), brass);
+      G.add(arc(rSofa - 0.06, a0, a1, Y0 + 0.005, Y0 + 0.05, led));
+      // avrundede ender på sofaen ved åpningene
+      for (const a of [a0, a1]) {
+        const e = add(new THREE.CylinderGeometry((rSofa - rOut) / 2, (rSofa - rOut) / 2, 0.36, 20, 1, false, 0, Math.PI * 2), velvet);
+        e.position.copy(polar((rOut + rSofa) / 2, a, Y0 + 0.28));
+      }
     }
-    coats.count = n;
-    G.add(coats);
-    const l = new THREE.PointLight(0x9fe8f0, 12, 12, 2);
-    l.position.copy(polar(9.8, 317, Y0 + 3.0));
-    G.add(l);
-  }
-
-  // ståbord mellom søylene og diskene (ikke foran trappa)
-  {
-    const wood = new THREE.MeshStandardMaterial({ color: '#8a6440', roughness: 0.5 });
+    // innsiden: hylle langs ringen med barkrakker (ikke ved baren)
+    const stoolSeat = new THREE.CylinderGeometry(0.2, 0.18, 0.08, 20);
+    const stoolLeg = new THREE.CylinderGeometry(0.02, 0.02, 0.72, 6);
+    const stoolRing = new THREE.TorusGeometry(0.15, 0.012, 6, 20);
+    stoolRing.rotateX(Math.PI / 2);
+    const terracotta = new THREE.MeshStandardMaterial({ color: '#8a3f2c', roughness: 0.75 });
+    const black = new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.4, metalness: 0.5 });
+    const stool = (r: number, a: number) => {
+      const p = polar(r, a);
+      add(stoolSeat, terracotta).position.set(p.x, Y0 + 0.76, p.z);
+      for (const [dx, dz] of [
+        [0.12, 0.12],
+        [-0.12, 0.12],
+        [0.12, -0.12],
+        [-0.12, -0.12],
+      ])
+        add(stoolLeg, black).position.set(p.x + dx, Y0 + 0.36, p.z + dz);
+      add(stoolRing, black).position.set(p.x, Y0 + 0.3, p.z);
+    };
+    for (const [a0, a1] of sofaArcs) {
+      add(sector(rIn - 0.32, rIn, a0, a1, Y0 + 1.0, Y0 + 1.05), counterTop);
+      const step = ((0.7 / (rIn - 0.6)) * 180) / Math.PI;
+      const n = Math.floor((a1 - a0 - 6) / step);
+      const pad = (a1 - a0 - n * step) / 2;
+      for (let k = 0; k <= n; k++) stool(rIn - 0.6, a0 + pad + k * step);
+    }
+    // baren: grønn front med RUNDBAREN, mørk plate, LED-list, bakdisk mot ringen
+    const [b0, b1] = bar;
+    const c0 = b0 + 3;
+    const c1 = b1 - 3;
+    const rF = 1.95; // fronten (mot midten)
+    add(sector(rF, 2.4, c0, c1, Y0, Y0 + 1.05), dark);
+    add(sector(rF - 0.08, 2.45, c0, c1, Y0 + 1.05, Y0 + 1.1), counterTop);
+    const front = rundbarenTex();
+    front.repeat.x = -1; // sett innenfra
+    front.offset.x = 1;
+    const frontMat = new THREE.MeshStandardMaterial({ map: front, roughness: 0.5, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: front });
+    glow(frontMat, 0.12, 0.3);
+    G.add(arc(rF - 0.01, c0, c1, Y0 + 0.08, Y0 + 1.05, frontMat));
+    G.add(arc(rF - 0.02, c0, c1, Y0 + 0.01, Y0 + 0.07, led));
+    add(sector(rIn - 0.5, rIn, b0, b1, Y0, Y0 + 0.92), darkWood);
+    add(sector(rIn - 0.52, rIn, b0, b1, Y0 + 0.92, Y0 + 0.96), counterTop);
+    // tappetårn og kasser på disken
     const chrome = new THREE.MeshStandardMaterial({ color: '#c8ccd1', roughness: 0.2, metalness: 0.9 });
-    const top = new THREE.CylinderGeometry(0.32, 0.32, 0.04, 28);
-    const leg = new THREE.CylinderGeometry(0.035, 0.035, 1.02, 10);
-    const foot = new THREE.CylinderGeometry(0.24, 0.26, 0.03, 24);
-    for (let k = 0; k < RUNDHALL.cols; k++) {
-      const a = RUNDHALL.colStart + 15 + (k * 360) / RUNDHALL.cols;
-      if (a > g0 - 10 && a < g1 + 10) continue;
-      if (a > 70 && a < 95) continue; // foran gangen opp til Origo
-      const p = polar(7.2, a);
-      add(top, wood).position.set(p.x, Y0 + 1.06, p.z);
-      add(leg, chrome).position.set(p.x, Y0 + 0.53, p.z);
-      add(foot, chrome).position.set(p.x, Y0 + 0.015, p.z);
+    const tower = new THREE.CylinderGeometry(0.05, 0.05, 0.45, 12);
+    for (const a of [82, 90, 98]) add(tower, chrome).position.copy(polar(2.25, a, Y0 + 1.1 + 0.225));
+    const pos = new THREE.BoxGeometry(0.32, 0.24, 0.05);
+    for (const a of [67, 113]) {
+      const m = add(pos, dark);
+      m.position.copy(polar(2.2, a, Y0 + 1.25));
+      m.rotation.y = Math.atan2(-Math.cos(rad(a)), -Math.sin(rad(a)));
     }
-  }
-
-  // sorte sofaer på hver side av trappeåpningen, vendt inn mot midten
-  {
-    const leather = new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.45, metalness: 0.1 });
-    for (const a of [g0 - 8, g1 + 8]) {
-      const s = new THREE.Group();
-      const box = (w: number, h: number, d: number, x: number, y: number, z: number) => {
-        const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, 0.04), leather);
-        m.position.set(x, y, z);
-        m.castShadow = m.receiveShadow = true;
-        s.add(m);
-      };
-      box(2.0, 0.42, 0.85, 0, 0.21, 0); // sete
-      box(2.0, 0.5, 0.22, 0, 0.62, -0.32); // rygg
-      for (const sx of [-1, 1]) box(0.2, 0.62, 0.85, sx * 1.0, 0.31, 0); // armlener
-      s.position.copy(polar(10.45, a, Y0));
-      s.rotation.y = Math.atan2(-Math.cos(rad(a)), -Math.sin(rad(a)));
-      G.add(s);
-    }
-  }
-
-  // TV over trappeåpningen
-  {
-    const a = (g0 + g1) / 2;
-    const rot = Math.atan2(-Math.cos(rad(a)), -Math.sin(rad(a)));
-    const frame = add(new THREE.BoxGeometry(1.42, 0.84, 0.06), dark);
-    frame.position.copy(polar(RW - 0.08, a, Y0 + 3.05));
-    frame.rotation.y = rot;
-    const scr = new THREE.MeshStandardMaterial({ color: '#000000', emissive: '#ffffff', emissiveMap: tvTex() });
-    glow(scr, 0.9, 0.9);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.74), scr);
-    p.position.copy(polar(RW - 0.115, a, Y0 + 3.05));
-    p.rotation.y = rot;
-    G.add(p);
+    const bl = new THREE.PointLight(0xffc890, 12, 8, 2);
+    bl.position.copy(polar(2.6, 90, Y0 + 2.4));
+    G.add(bl);
   }
 
   // inngangstrappa: fra åpningen i ringveggen ned til vestibylen ved hoveddøra (1,1 m lavere)
@@ -461,24 +449,123 @@ export function buildRundhallen(): THREE.Group {
     G.add(vl);
   }
 
-  // Rundhallens yttervegg (salens ringvegg) med åpninger, og dekket over taket mot ytterringen
+  // Rundhallens yttervegg (salens ringvegg) med åpninger, garderobeluker og dekket over taket mot
+  // ytterringen. Nederst et mørkt brystpanel, vegglamper, og røde draperier øverst rundt hele.
   {
-    const openings: [number, number, number][] = [
-      [g0, g1, Y0 + 2.5], // inngangstrappa (TV over)
-      [342, 356, Y0 + 3.0], // mot trappa i nordvest
-      [178, 192, Y0 + 3.0], // mot trappa i sørvest
-      [...gangOpening(RW), Y0 + 3.0], // gangen opp til Origo (øst)
+    const hatchY0 = Y0 + 1.0; // garderobeluka: disk og overkant
+    const hatchY1 = Y0 + 2.3;
+    // Garderobene, sett fra inngangen i vest: A rett til venstre, B til venstre for gangen opp til Origo
+    // (Riddergangen), C til høyre for den, D rett til høyre.
+    const hatches: [string, number][] = [
+      ['A', 297],
+      ['B', 64],
+      ['C', 106],
+      ['D', 243],
     ];
+    const hw = 6; // halv lukebredde i grader (ca. 2,4 m)
+    // [fra, til, overkant, underkant]
+    const openings: [number, number, number, number][] = [
+      [g0, g1, Y0 + 2.5, Y0], // inngangstrappa
+      [342, 356, Y0 + 3.0, Y0], // mot trappa i nordvest
+      [178, 192, Y0 + 3.0, Y0], // mot trappa i sørvest
+      [...gangOpening(RW), Y0 + 3.0, Y0], // gangen opp til Origo (øst)
+      ...hatches.map(([, a]) => [a - hw, a + hw, hatchY1, hatchY0] as [number, number, number, number]),
+    ];
+    const wainscot = new THREE.MeshStandardMaterial({ color: '#2b2a2c', roughness: 0.7, side: THREE.DoubleSide });
     const sorted = [...openings].sort((a, b) => a[0] - b[0]);
     let a = sorted[sorted.length - 1][1] - 360;
     for (const [o0, o1] of sorted) {
       G.add(arc(RW, a, o0, Y0, YC, plaster));
+      G.add(arc(RW - 0.02, a, o0, Y0, Y0 + 1.1, wainscot));
       a = o1;
     }
-    for (const [o0, o1, top] of openings) G.add(arc(RW, o0, o1, top, YC, plaster));
+    for (const [o0, o1, top, bot] of openings) {
+      G.add(arc(RW, o0, o1, top, YC, plaster));
+      if (bot > Y0) {
+        G.add(arc(RW, o0, o1, Y0, bot, plaster));
+        G.add(arc(RW - 0.02, o0, o1, Y0, bot, wainscot));
+      }
+    }
     // over taket: dekket mot ytterringen, åpent der gangen fra salen kommer ut (256–280°)
     G.add(arc(RW, 280, 256 + 360, YC, 0, plaster));
     G.add(arc(RW, 256, 280, YC, RUNDHALL.landing - 0.3, plaster));
+
+    // garderobelukene: innebygd nisje med disk, mørk ramme, klesstativ inni og skilt over
+    const nicheMat = new THREE.MeshStandardMaterial({ color: '#4a3c32', emissive: '#ffcf9a', emissiveIntensity: 0.12, roughness: 0.9, side: THREE.DoubleSide });
+    const coatGeo = new THREE.BoxGeometry(0.4, 0.9, 0.09);
+    const coatMat = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+    const palette = ['#2b2b30', '#3d4a5c', '#5a3b2e', '#1e2a22', '#6b6f74', '#8a2f2f', '#c9b89a', '#24324f'];
+    const R = (() => {
+      let sd = 11;
+      return () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    })();
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const depth = 0.75;
+    for (const [name, c] of hatches) {
+      const h0 = c - hw;
+      const h1 = c + hw;
+      G.add(arc(RW + depth, h0, h1, hatchY0, hatchY1, nicheMat)); // bakvegg
+      add(sector(RW, RW + depth, h0, h1, hatchY1, hatchY1 + 0.05), nicheMat); // tak
+      for (const [s0, s1] of [
+        [h0 - 0.3, h0],
+        [h1, h1 + 0.3],
+      ])
+        add(sector(RW, RW + depth, s0, s1, hatchY0, hatchY1), nicheMat); // sider
+      add(sector(RW - 0.28, RW + depth, h0 - 0.4, h1 + 0.4, hatchY0 - 0.06, hatchY0), counterTop); // disken
+      add(sector(RW - 0.05, RW + 0.02, h0 - 0.5, h1 + 0.5, hatchY1, hatchY1 + 0.1), dark); // ramme
+      for (const [s0, s1] of [
+        [h0 - 0.5, h0],
+        [h1, h1 + 0.5],
+      ])
+        add(sector(RW - 0.05, RW + 0.02, s0, s1, hatchY0, hatchY1), dark);
+      // klær på stang inni
+      const pts = [polar(RW + 0.45, h0 + 0.6, hatchY1 - 0.12), polar(RW + 0.45, h1 - 0.6, hatchY1 - 0.12)];
+      G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(pts[0], pts[1]), 2, 0.015, 6), rail));
+      const coats = new THREE.InstancedMesh(coatGeo, coatMat, 12);
+      let n = 0;
+      for (let i = 0; i < 12; i++) {
+        if (R() < 0.2) continue;
+        const ca = h0 + 0.9 + ((2 * hw - 1.8) * i) / 11;
+        const hh = 0.75 + R() * 0.2;
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -rad(ca));
+        coats.setMatrixAt(n, m4.compose(polar(RW + 0.45, ca, hatchY1 - 0.12 - hh / 2), q, new THREE.Vector3(1, hh / 0.9, 1)));
+        coats.setColorAt(n, new THREE.Color(palette[Math.floor(R() * palette.length)]));
+        n++;
+      }
+      coats.count = n;
+      G.add(coats);
+      // skiltet
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.8, 0.44),
+        new THREE.MeshStandardMaterial({ map: signTex(`GARDEROBE ${name}`), transparent: true, alphaTest: 0.3, roughness: 0.8 }),
+      );
+      sign.position.copy(polar(RW - 0.09, c, hatchY1 + 0.45));
+      sign.rotation.y = Math.atan2(-Math.cos(rad(c)), -Math.sin(rad(c)));
+      G.add(sign);
+    }
+
+    // vegglamper: små runde glober på messingplate, jevnt rundt der veggen er hel
+    const globe = glow(new THREE.MeshStandardMaterial({ color: '#fff3dc', emissive: '#ffd9a0' }), 1.6, 2.2);
+    const plate = new THREE.MeshStandardMaterial({ color: '#b8893e', roughness: 0.35, metalness: 0.8 });
+    const globeGeo = new THREE.SphereGeometry(0.07, 14, 10);
+    const plateGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.02, 20);
+    plateGeo.rotateX(Math.PI / 2);
+    for (let la = 4; la < 360; la += 12) {
+      if (openings.some(([o0, o1]) => la > o0 - 3 && la < o1 + 3)) continue;
+      const rot = Math.atan2(-Math.cos(rad(la)), -Math.sin(rad(la)));
+      const pl = add(plateGeo, plate);
+      pl.position.copy(polar(RW - 0.03, la, Y0 + 2.05));
+      pl.rotation.y = rot;
+      add(globeGeo, globe).position.copy(polar(RW - 0.1, la, Y0 + 2.05));
+    }
+
+    // draperiene øverst på veggen, rundt hele
+    const dt = drapeTex();
+    dt.repeat.set(24, 1);
+    const drape = new THREE.MeshStandardMaterial({ map: dt, alphaTest: 0.5, roughness: 0.85, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: dt });
+    glow(drape, 0.25, 0.45);
+    G.add(arc(RW - 0.08, 0, 360, YC - 0.95, YC - 0.02, drape));
   }
 
   // ================= Bodegaen (under Rundhallen, GB-Plan1) =================

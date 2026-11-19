@@ -12,8 +12,8 @@ import { instBoxes, instCyl, type Box } from './nbInterior';
  *    motortrekk over salen.
  *  - Servering D (NB plan 2): buet bar («bar D») i østenden med bakbar, sofaer og småbord langs nordveggen,
  *    dansegulv i midten, miksebord i sørvest.
- *  - Sitatet (blackbox, NB U2/U1): uttrekkbart amfi (rullestolplassene på første rad i nord), scenen i
- *    nordenden, teknisk bro med miksebord i sørenden på U1.
+ *  - Sitatet (blackbox, NB U2/U1): ingen tribune, stoler rett på gulvet i to blokker med midtgang,
+ *    scenen i nordenden, teknisk bro med miksebord i sørenden på U1.
  *  - Vuelie (intimkonsert, NB U2/U1): miksebord vest i salen, scenen i østenden, galleri på U1 i vest.
  *  - Lyche (NB U1, gamlebygget): bar (buet ende og L), spiraltrapp i vest, kjøkken bak skilleveggen i
  *    østenden, bord i salen og i glassarkaden langs sørfasaden.
@@ -262,13 +262,16 @@ function sitatet(y: number) {
   const room = rect(-6.25, 46.6, 9.4, 59.9);
   K.floor(FLOOR.black, room);
   K.lowWalls(room, 1.1, [], M.darkWall);
-  // uttrekkbart amfi: rullestolplassene på første rad i nord, radene stiger mot sør
-  const rows = 10;
-  for (let i = 0; i < rows; i++) {
-    const xb = 5.5 - i * 0.98;
-    const h = i * 0.28;
-    if (i > 0) K.box(M.black, xb - 0.98, 49.0, xb, 57.5, y, y + h);
-    for (let j = 0; j < 11; j++) K.chair(M.wine, xb - 0.5, 50.35 + j * 0.56, 'x+', y + h);
+  // stoler rett på gulvet (ingen tribune): to blokker med midtgang langs salen, vendt mot scenen i nord
+  const zMid = 53.25;
+  const aisle = 0.6; // halve midtgangen
+  for (let i = 0; i < 10; i++) {
+    const x = 5.0 - i * 0.95;
+    for (let j = 0; j < 7; j++) {
+      const dz = aisle + 0.28 + j * 0.56;
+      K.chair(M.wine, x, zMid - dz, 'x+', y);
+      K.chair(M.wine, x, zMid + dz, 'x+', y);
+    }
   }
   // scenegulvet i nordenden med bakteppe og rigg
   K.stage(6.4, 47.2, 9.3, 59.3, 0.3, 'x+', y + 5.8);

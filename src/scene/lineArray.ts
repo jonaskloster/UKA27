@@ -21,8 +21,8 @@ export function aimYaw(x: number, z: number, tx: number, tz: number) {
   return Math.atan2(tz - z, -(tx - x));
 }
 
-/** Fronten: perforert grill i tre felt med rammer og et lite merke nederst. */
-function grilleTexture() {
+/** Fronten: perforert grill i `fields` felt med rammer og et lite merke nederst i hvert. */
+function grilleTexture(fields: number) {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 160;
@@ -35,7 +35,9 @@ function grilleTexture() {
   g.lineWidth = 8;
   g.strokeRect(4, 4, 504, 152);
   g.lineWidth = 5;
-  for (const x of [170, 342]) {
+  const fw = 512 / fields;
+  for (let k = 1; k < fields; k++) {
+    const x = Math.round(k * fw);
     g.beginPath();
     g.moveTo(x, 6);
     g.lineTo(x, 154);
@@ -44,7 +46,7 @@ function grilleTexture() {
   g.fillStyle = '#5a5e63';
   g.fillRect(0, 0, 512, 3);
   g.fillStyle = '#e9e9e9';
-  for (const x of [80, 250, 420]) g.fillRect(x, 132, 12, 12);
+  for (let k = 0; k < fields; k++) g.fillRect(Math.round((k + 0.5) * fw) - 6, 132, 12, 12);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
@@ -80,7 +82,7 @@ let shared: {
   cab: THREE.BufferGeometry;
   unit: THREE.BoxGeometry;
   cyl: THREE.CylinderGeometry;
-  cabMats: THREE.Material[];
+  cabMats: (fields: number) => THREE.Material[];
   steel: THREE.Material;
   link: THREE.Material;
 } | null = null;
@@ -94,14 +96,21 @@ function parts() {
   p.needsUpdate = true;
   cab.computeVertexNormals();
   const dark = new THREE.MeshStandardMaterial({ color: '#202226', roughness: 0.55, metalness: 0.2 });
-  const front = new THREE.MeshStandardMaterial({ map: grilleTexture(), roughness: 0.6, metalness: 0.3 });
+  const fronts = new Map<number, THREE.Material[]>();
   const side = new THREE.MeshStandardMaterial({ map: sideTexture(), roughness: 0.55, metalness: 0.2 });
   shared = {
     cab,
     unit: new THREE.BoxGeometry(1, 1, 1),
     cyl: new THREE.CylinderGeometry(1, 1, 1, 8),
     // sider i BoxGeometry: +x bak, −x front, +y, −y, +z, −z
-    cabMats: [dark, front, dark, dark, side, side],
+    cabMats: (fields) => {
+      let m = fronts.get(fields);
+      if (!m) {
+        const front = new THREE.MeshStandardMaterial({ map: grilleTexture(fields), roughness: 0.6, metalness: 0.3 });
+        fronts.set(fields, (m = [dark, front, dark, dark, side, side]));
+      }
+      return m;
+    },
     steel: new THREE.MeshStandardMaterial({ color: '#3b3e42', roughness: 0.4, metalness: 0.7 }),
     link: new THREE.MeshStandardMaterial({ color: '#8b9096', roughness: 0.35, metalness: 0.8 }),
   };
@@ -111,10 +120,10 @@ function parts() {
 /**
  * Line arrays ved plasseringene, i én gruppe (instansiert: noen få tegnekall uansett antall).
  * `scale` skalerer hele hengen, `drop` er avstanden (i full størrelse) fra opphengspunktet ned til
- * overkanten av øverste kasse.
+ * overkanten av øverste kasse. `fields` er antall grillfelt på fronten av hver kasse (bredden er den samme).
  */
-export function buildLineArrays(places: ArrayPlacement[], opts: { scale?: number; drop?: number } = {}) {
-  const { scale = 1, drop = 1.5 } = opts;
+export function buildLineArrays(places: ArrayPlacement[], opts: { scale?: number; drop?: number; fields?: number } = {}) {
+  const { scale = 1, drop = 1.5, fields = 3 } = opts;
   const P = parts();
   const cabs: THREE.Matrix4[] = [];
   const steel: THREE.Matrix4[] = [];
@@ -175,7 +184,7 @@ export function buildLineArrays(places: ArrayPlacement[], opts: { scale?: number
     im.computeBoundingSphere();
     G.add(im);
   };
-  inst(P.cab, P.cabMats, cabs);
+  inst(P.cab, P.cabMats(fields), cabs);
   inst(P.unit, P.steel, steel);
   inst(P.unit, P.link, links);
   inst(P.cyl, P.link, chains);

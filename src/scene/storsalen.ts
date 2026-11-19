@@ -6,6 +6,7 @@ import { buildRundhallen } from './rundhallen';
 import { gangToLocal } from './gangen';
 import { mergeStatic } from './merge';
 import { aimYaw, buildLineArrays } from './lineArray';
+import { buildOctoRig } from './lysrigg';
 
 /*
  * Storsalen, modellert i lokale koordinater: origo i salens sentrum på gulvnivå,
@@ -30,9 +31,10 @@ export const SAL = {
   pillarTop: 6.1,
   friezeTop: 6.8,
   corniceTop: 6.95,
-  ringR: 5.2, // der taket går over fra kjegle til kuppel
+  ringR: 5.2, // kransen: der duken slutter og det runde båndet går opp til den hvite takflata
   ringY: 9.9,
-  apex: 11.2,
+  kransH: 0.75, // båndet
+  apex: 11.2, // midt på den hvite takflata (svakt hvelvet)
   // midtganger (radielle trapper), grader (0 = +x/nord, 90 = +z/øst), lest av plan 2
   aisles: [17, 41, 128, 154, 206, 253, 283, 327],
   stageGap: [41, 128] as const, // ingen amfi her (scenen)
@@ -48,10 +50,13 @@ export const SAL = {
   entranceSteps: 6,
   entranceDepth: 1.1, // gangen ligger ca. 1,1 m under salgulvet
   entranceOuter: 9.07, // nederste trinn
-  boothFront: 9.6, // teknisk bås over inngangen, på gallerinivå: front mot salen
-  boothTop: 5.8, // båsets tak
+  // Teknikken over inngangen (bilde fra salen): to åpne nivåer uten tak. Øverst et bord på gallerinivå
+  // der teknikerne står bak og ser ut over salen; rett under og litt nærmere scenen en lavere, svart
+  // boks, høyt nok over trinnene til at folk går inn under.
+  boothFront: 9.6, // kanten på galleribroen (det øverste nivået); bordet står litt innenfor
+  boothLower: [8.0, 2.4] as const, // det nederste nivået: fronten (radius) og gulvhøyden (ca. 3 m fri høyde under)
   galleryOuter: 13.65, // galleriet bak søylene går ut til rotundaens yttervegg (plan 3)
-  opening: [43, 120] as const, // ringveggen er åpen mellom sidetårnene
+  opening: [43, 126] as const, // ringveggen er åpen mellom sidetårnene (symmetrisk om sceneaksen, 84,5°)
   stageFrontR: 9.0, // scenekanten er en bue mellom sidetårnene
   stageHeight: 1.0,
   stageBack: 26.1, // scenerommets bakvegg mot Knausgangen (NB plan 2: «scene 162 m²»)
@@ -60,16 +65,16 @@ export const SAL = {
   stageNarrow: [20.0, -1.35] as const, // fra z = 20 er rommet smalere mot sør (rommet R 41 m² ligger der)
   portal: [
     [5.4, 11.0],
-    [-3.2, 12.0],
-  ] as const, // portalåpningen (nord- og sørende), litt skrå
+    [-3.2, 11.83],
+  ] as const, // portalåpningen (nord- og sørende), speilet om sceneaksen (84,5°)
   funnelN: [
     [7.7, 7.2],
     [5.4, 11.0],
   ] as const, // sideveggene fra tårnene inn mot portalen
   funnelS: [
-    [-5.2, 9.4],
-    [-3.7, 11.7],
-  ] as const,
+    [-6.19, 8.54],
+    [-3.2, 11.83],
+  ] as const, // speilet av funnelN om sceneaksen, så de blå veggene er like store
   pillarFirst: 150, // søylene på galleriet: tolv stk. med ca. 21° mellomrom, fra 150° rundt vest til 20°
   pillarCount: 12,
   pillarStep: 20.95,
@@ -83,6 +88,18 @@ const polar = (r: number, deg: number, y = 0) => new THREE.Vector3(r * Math.cos(
 function gangPoint(u: number, y: number, s: number) {
   const p = gangToLocal(u, s);
   return new THREE.Vector3(p.x, y, p.z);
+}
+
+/** Høyden på den hvite takflata inne i kransen (r < ringR): svakt hvelvet opp mot midten. */
+export function kransCeilingY(r: number) {
+  const rim = SAL.ringY + SAL.kransH;
+  return rim + (SAL.apex - rim) * (1 - Math.min(1, (r / SAL.ringR) ** 2));
+}
+
+/** Høyden på duken (kjeglen fra gesimsen opp til kransen) i avstand r fra sentrum (ringR ≤ r ≤ R). */
+export function tentCeilingY(r: number) {
+  const u = (SAL.R - 0.25 - r) / (SAL.R - 0.25 - SAL.ringR);
+  return SAL.corniceTop + (SAL.ringY - SAL.corniceTop) * (u * 0.85 + 0.15 * Math.sin((u * Math.PI) / 2));
 }
 
 export interface Station {
@@ -320,34 +337,176 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[] } {
     // sidevegger i gangen (under midtgangstrappene) og kant der trinnene starter
     for (const a of [g0, g1]) G.add(new THREE.Mesh(sector(r0 - 0.05, SAL.R, a - 0.4, a, yB, 0), navy));
     G.add(new THREE.Mesh(sector(r0 - 0.06, r0, g0, g1, -rise, 0), navy));
-    // gangen under har galleribroen som tak; det tekniske båset står oppå, på gallerinivå
-    const b0 = e0 + gapDeg(SAL.boothFront) * 1.2;
-    const b1 = e1 - gapDeg(SAL.boothFront) * 1.2;
+    // gangen under har galleribroen som tak; øverste teknikkplass står oppå, på gallerinivå
     const fr = SAL.boothFront;
     const yF = SAL.gallery;
-    G.add(new THREE.Mesh(sector(SAL.entranceOuter, SAL.R, g0, g1, yF - 0.3, yF), [tierTop, navy])); // galleribro = tak over gangen
-    G.add(new THREE.Mesh(sector(SAL.entranceOuter, SAL.entranceOuter + 0.15, g0, g1, yF - 0.6, yF - 0.3), navy)); // bjelke langs brokanten
-    G.add(new THREE.Mesh(sector(fr, fr + 0.16, b0, b1, yF, yF + 1.0), navy));
-    G.add(new THREE.Mesh(sector(fr - 0.03, fr + 0.19, b0, b1, yF + 1.0, yF + 1.07), navyCap));
-    const glassB = new THREE.Mesh(sector(fr + 0.05, fr + 0.09, b0, b1, yF + 1.07, SAL.boothTop - 0.3), mat('#1a2633', { roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.45 }));
-    G.add(glassB);
-    for (const a of [b0, b1]) G.add(new THREE.Mesh(sector(fr, SAL.R, a - (a === b0 ? 0 : 0.6), a + (a === b0 ? 0.6 : 0), yF, SAL.boothTop), navy));
-    for (let k = 1; k < 4; k++) {
-      const a = b0 + ((b1 - b0) * k) / 4;
-      G.add(new THREE.Mesh(sector(fr, fr + 0.12, a - 0.25, a + 0.25, yF + 1.07, SAL.boothTop - 0.3), navy)); // sprosser
-    }
-    G.add(new THREE.Mesh(sector(fr, fr + 0.16, b0, b1, SAL.boothTop - 0.3, SAL.boothTop), navy)); // overligger
-    G.add(new THREE.Mesh(sector(fr, SAL.R, b0, b1, SAL.boothTop, SAL.boothTop + 0.15), navy)); // tak
-    // inne i båset: miksebord og skjermer
-    const desk = new THREE.Mesh(sector(fr + 0.35, fr + 1.25, b0 + 2, b1 - 2, yF, yF + 0.85), black);
-    G.add(desk);
+    const techBlack = mat('#121316', { roughness: 0.75 });
     const screenMat = new THREE.MeshStandardMaterial({ color: '#0b1630', emissive: '#3d7bff', emissiveIntensity: 0.9, roughness: 0.3 });
-    for (const a of [262, 268, 274]) {
-      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.42), screenMat);
-      const p = polar(fr + 1.2, a, yF + 1.15);
-      scr.position.copy(p);
-      scr.rotation.y = Math.atan2(-Math.cos(rad(a)), -Math.sin(rad(a)));
-      G.add(scr);
+    const exitSign = new THREE.MeshStandardMaterial({ color: '#0d3b1e', emissive: '#22c55e', emissiveIntensity: 1.2 });
+    const inward = (a: number) => Math.atan2(-Math.cos(rad(a)), -Math.sin(rad(a))); // lokal +z mot sentrum
+    /** Skjermer på et bord, vendt utover mot teknikerne (bort fra scenen). */
+    const screens = (r: number, y: number, angles: number[], w = 0.6, h = 0.36) => {
+      for (const a of angles) {
+        const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.04), techBlack);
+        back.position.copy(polar(r, a, y));
+        back.rotation.y = inward(a) + Math.PI;
+        back.rotation.x = -0.12;
+        G.add(back);
+        const scr = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMat);
+        scr.position.copy(polar(r + 0.025, a, y));
+        scr.rotation.copy(back.rotation);
+        G.add(scr);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.05), techBlack);
+        foot.position.copy(polar(r - 0.02, a, y - h / 2 - 0.12));
+        G.add(foot);
+      }
+    };
+
+    // --- øverste nivå: galleribroen med et åpent teknikkbord langs kanten ---
+    G.add(new THREE.Mesh(sector(fr, SAL.R, g0, g1, yF - 0.3, yF), [tierTop, techBlack])); // galleribro = tak over gangen
+    G.add(new THREE.Mesh(sector(fr, fr + 0.15, g0, g1, yF - 0.45, yF), navy)); // kanten på broen
+    {
+      const d0 = g0 + 0.6;
+      const d1 = g1 - 0.6;
+      const fr = SAL.boothFront + 0.4; // bordet står litt inn på broen, teknikerne bak det
+      G.add(new THREE.Mesh(sector(fr, fr + 0.08, d0, d1, yF, yF + 0.95), techBlack)); // front
+      G.add(new THREE.Mesh(sector(fr + 0.08, fr + 0.62, d0, d1, yF, yF + 0.88), techBlack)); // bordkroppen
+      G.add(new THREE.Mesh(sector(fr - 0.03, fr + 0.68, d0, d1, yF + 0.88, yF + 0.93), mat('#2b2420', { roughness: 0.35 }))); // bordplate
+      // lys- og lydpult: skrå, svart flate med små lysende knapper
+      for (const [a, wd] of [[263.5, 1.5], [272.5, 1.1]] as const) {
+        const desk = new THREE.Mesh(new THREE.BoxGeometry(wd, 0.07, 0.5), techBlack);
+        desk.position.copy(polar(fr + 0.4, a, yF + 0.97));
+        desk.rotation.set(0, inward(a) + Math.PI, 0);
+        desk.rotateX(0.18); // fremkanten (mot scenen) høyest, flaten vendt mot teknikerne bak
+        G.add(desk);
+        const lamps = new THREE.Mesh(new THREE.PlaneGeometry(wd * 0.85, 0.3), new THREE.MeshStandardMaterial({ color: '#141414', emissive: '#ff9a3c', emissiveIntensity: 0.35, roughness: 0.6 }));
+        lamps.position.set(0, 0.036, 0);
+        lamps.rotation.x = -Math.PI / 2;
+        desk.add(lamps);
+      }
+    }
+
+    // tynn, lav vegg bak det øverste nivået, mellom de to røde søylene bak broen (i pulthøyde, så
+    // man kan stå bak og se over)
+    {
+      const ps = Array.from({ length: SAL.pillarCount }, (_, k) => SAL.pillarFirst + k * SAL.pillarStep).filter((a) => a > e0 - 3 && a < e1);
+      if (ps.length >= 2) {
+        const half = (0.21 / SAL.R) * (180 / Math.PI); // halve søylebredden
+        G.add(new THREE.Mesh(sector(SAL.R - 0.04, SAL.R + 0.04, ps[0] + half, ps[ps.length - 1] - half, yF, yF + 0.95), navy));
+      }
+    }
+
+    // --- nederste nivå: svart boks rett under, litt nærmere scenen og lavere ---
+    {
+      const [lr, ly] = SAL.boothLower;
+      const top = ly + 1.05; // overkanten på brystningen
+      // vegger mellom inngangen og midtgangstrappene på hver side (ingen luft mellom trapp og bås):
+      // langs trinnene i rekkverkshøyde over trappa, og helt opp til brystningen der boksen står.
+      // Inne i boksen er sideveggene tynne (stående inntil trappa) og boksen går helt ut til dem;
+      // under boksgulvet er veggen full bredde. Til venstre (sett mot scenen, nord) er det en åpning
+      // bakerst i sideveggen, rett ut på midtgangstrappa.
+      const steps = SAL.rows * 2;
+      const stepR = (j: number) => SAL.parapetR + (j * (SAL.R - 0.5 - SAL.parapetR)) / steps;
+      const stepGd = (r: number) => {
+        const j = Math.min(steps - 1, Math.max(0, Math.floor(((r - SAL.parapetR) * steps) / (SAL.R - 0.5 - SAL.parapetR))));
+        return gapDeg(stepR(j) + 0.2);
+      };
+      const thin = 0.12; // tykkelsen på sideveggene inne i boksen
+      const thinDeg = (r: number) => (thin / r) * (180 / Math.PI);
+      /** Innsiden av de tynne sideveggene i avstand r (høyre/sør, venstre/nord). */
+      const inner = (r: number) => [e0 + stepGd(r) + thinDeg(r), e1 - stepGd(r) - thinDeg(r)] as const;
+      const door: [number, number] = [fr - 0.08 - 0.75, fr - 0.08]; // åpningen i venstre vegg (radielt)
+      const [f0, f1] = inner(lr);
+      G.add(new THREE.Mesh(sector(lr, lr + 0.1, f0, f1, ly - 0.3, top), techBlack)); // front
+      G.add(new THREE.Mesh(sector(lr - 0.04, lr + 0.14, e0 + stepGd(lr), e1 - stepGd(lr), top, top + 0.05), wood)); // håndlist i tre
+      const [k0, k1] = inner(fr - 0.01);
+      G.add(new THREE.Mesh(sector(fr - 0.08, fr, k0, k1, ly, yF - 0.3), navy)); // bakvegg opp til broen
+      for (let j = 0; j < steps; j++) {
+        const ra = Math.max(stepR(j), r0 - 0.05);
+        const rb = j === steps - 1 ? SAL.R : stepR(j + 1);
+        if (rb <= ra) continue;
+        const gd = gapDeg(stepR(j) + 0.2);
+        const stair = (SAL.gallery * (j + 1)) / steps;
+        // der boksen står (lr..fr)
+        const ba = Math.max(ra, lr);
+        const bb = Math.min(rb, fr);
+        if (bb > ba) {
+          const td = thinDeg(ba);
+          G.add(new THREE.Mesh(sector(ba, bb, e0 + gd + td, e1 - gd - td, ly - 0.3, ly), techBlack)); // gulv (undersiden er taket over inngangen)
+        }
+        for (const [a0, a1, side] of [[e0 + gd, g0, 1], [g1, e1 - gd, -1]] as const) {
+          // foran boksen: rekkverkshøyde over trappa
+          if (ra < lr) G.add(new THREE.Mesh(sector(ra, Math.min(rb, lr), a0, a1, 0, Math.min(stair + 0.95, top)), navy));
+          if (bb > ba) {
+            // full bredde under boksgulvet, tynn vegg over
+            G.add(new THREE.Mesh(sector(ba, bb, a0, a1, 0, ly - 0.3), navy));
+            const ta = side === 1 ? a0 : a1 - thinDeg(ba);
+            const tb = side === 1 ? a0 + thinDeg(ba) : a1;
+            // venstre vegg: åpning (bare opp til gulvet) i door-spennet
+            const cuts = side === -1 ? [ba, Math.max(ba, Math.min(bb, door[0])), Math.max(ba, Math.min(bb, door[1])), bb] : [ba, bb];
+            for (let c = 0; c < cuts.length - 1; c++) {
+              if (cuts[c + 1] <= cuts[c]) continue;
+              const isDoor = cuts.length > 2 && c === 1;
+              G.add(new THREE.Mesh(sector(cuts[c], cuts[c + 1], ta, tb, ly - 0.3, isDoor ? ly : top), navy));
+            }
+          }
+          // bak boksen (under broen): full bredde opp til brystningen
+          if (rb > fr) G.add(new THREE.Mesh(sector(Math.max(ra, fr), rb, a0, a1, 0, top), navy));
+        }
+      }
+      G.add(new THREE.Mesh(sector(lr + 0.1, lr + 0.5, g0 + 1, g1 - 1, ly, ly + 0.78), techBlack)); // bord innenfor fronten
+      G.add(new THREE.Mesh(sector(lr + 0.08, lr + 0.56, g0 + 1, g1 - 1, ly + 0.78, ly + 0.82), mat('#2b2420', { roughness: 0.35 })));
+      screens(lr + 0.32, ly + 1.04, [264, 271], 0.5, 0.3);
+      // utskiltet midt på fronten (som på bildet)
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.04), exitSign);
+      sign.position.copy(polar(lr - 0.02, (e0 + e1) / 2, ly + 0.15));
+      sign.rotation.y = inward((e0 + e1) / 2);
+      G.add(sign);
+      // downlights i undersiden av boksen og broen, over trinnene og gangen inn
+      const down = new THREE.MeshStandardMaterial({ color: '#2a2622', emissive: '#ffe0b0', emissiveIntensity: 1.6 });
+      const discGeo = new THREE.CircleGeometry(0.07, 14);
+      for (const [r, y, angles] of [
+        [(lr + fr) / 2, ly - 0.302, [264, 271]],
+        [fr + 0.9, yF - 0.302, [262, 268, 274]],
+      ] as const) {
+        for (const a of angles) {
+          const d = new THREE.Mesh(discGeo, down);
+          d.position.copy(polar(r, a, y));
+          d.rotation.x = Math.PI / 2; // vender ned
+          G.add(d);
+        }
+      }
+    }
+
+    // --- to store, svarte dører bakerst i gangen, mot gangen bak salen ---
+    {
+      const yD = -SAL.entranceDepth;
+      const rD = SAL.R - 0.05;
+      G.add(new THREE.Mesh(sector(rD, SAL.R + 0.15, g0, g1, yD, yF - 0.3), navy)); // veggen rundt dørene
+      const mid = (g0 + g1) / 2;
+      const span = ((rD - 0.02) * rad(g1 - g0 - 1.6)) / 2; // bredden på hver dør
+      const hD = 2.8;
+      const doorMat = mat('#0d0e11', { roughness: 0.45 });
+      const steel = mat('#8a8d92', { roughness: 0.3, metalness: 0.85 });
+      for (const s of [-1, 1]) {
+        const a = mid + s * (((span / 2 + 0.01) / rD) * (180 / Math.PI));
+        const door = new THREE.Mesh(new THREE.BoxGeometry(span - 0.02, hD, 0.07), doorMat);
+        door.position.copy(polar(rD - 0.06, a, yD + hD / 2));
+        door.rotation.y = inward(a);
+        G.add(door);
+        // panikkbeslag og dørkarm
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(span * 0.7, 0.05, 0.06), steel);
+        bar.position.copy(polar(rD - 0.12, a, yD + 1.05));
+        bar.rotation.y = inward(a);
+        bar.translateX(s * -0.05);
+        G.add(bar);
+      }
+      const frame = new THREE.Mesh(sector(rD - 0.12, rD, g0 + 0.3, g1 - 0.3, yD + hD, yD + hD + 0.1), steel);
+      G.add(frame);
+      const exitD = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.04), exitSign);
+      exitD.position.copy(polar(rD - 0.08, mid, yD + hD + 0.3));
+      exitD.rotation.y = inward(mid);
+      G.add(exitD);
     }
   }
   // stoler (instanser): teaterstoler med setet slått opp (som på bildet), rygg, og sorte armlener/ben
@@ -498,6 +657,84 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[] } {
     cap.rotation.y = -rad(a);
     G.add(cap);
   }
+  // lite rekkverk på gallerikanten over utgangene: mellom den ytterste røde søylen og veggen ved scenetårnet,
+  // og over det et projektorlerret (som på bildet fra salen)
+  {
+    const half = (0.21 / SAL.R) * (180 / Math.PI); // halve søylebredden
+    const railMat = mat('#1d2130', { roughness: 0.4, metalness: 0.6 });
+    const y0 = SAL.gallery;
+    const yT = y0 + 0.95;
+    const spans: [number, number][] = [
+      [pAngles[pAngles.length - 1] - 360 + half, SAL.stageGap[0] - 2], // nord, over utgangen 17–41°
+      [SAL.stageGap[1] + 2, pAngles[0] - half], // sør, over utgangen 128–154°
+    ];
+    const bars: THREE.Matrix4[] = [];
+    const o = new THREE.Object3D();
+    for (const [a0, a1] of spans) {
+      G.add(new THREE.Mesh(sector(SAL.R - 0.06, SAL.R + 0.06, a0, a1, yT, yT + 0.06), wood)); // håndlist
+      // ingen spiler: åtte runde, dreide søyler bærer håndlista, jevnt fordelt fra søylen til veggen
+      const n = 7;
+      const inset = (0.05 / SAL.R) * (180 / Math.PI);
+      for (let k = 0; k <= n; k++) {
+        const a = a0 + inset + ((a1 - a0 - 2 * inset) * k) / n;
+        o.position.copy(polar(SAL.R, a, y0));
+        o.rotation.set(0, -rad(a), 0);
+        o.scale.set(1, 1, 1);
+        o.updateMatrix();
+        bars.push(o.matrix.clone());
+      }
+    }
+    const h = yT - y0;
+    const prof = [
+      [0.0, 0],
+      [0.06, 0],
+      [0.06, 0.05],
+      [0.04, 0.08],
+      [0.032, h * 0.22],
+      [0.048, h * 0.42],
+      [0.03, h * 0.62],
+      [0.026, h * 0.85],
+      [0.045, h - 0.05],
+      [0.05, h],
+      [0.0, h],
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const im = new THREE.InstancedMesh(new THREE.LatheGeometry(prof, 18), railMat, bars.length);
+    bars.forEach((mx, i) => im.setMatrixAt(i, mx));
+    im.castShadow = true;
+    G.add(im);
+
+    // projektorlerretene: 16:9 i svart ramme, hengt i wirer fra duken, rett foran gallerikanten
+    const slide = T.projectorSlide();
+    const screenMat = new THREE.MeshStandardMaterial({ map: slide, emissive: 0xffffff, emissiveMap: slide, emissiveIntensity: 0.75, roughness: 0.9 });
+    const frameMat = mat(0x0c0c0e, { roughness: 0.5 });
+    const steel = mat(0x55585e, { roughness: 0.4, metalness: 0.8 });
+    const sw = 3.0;
+    const sh = sw * (9 / 16);
+    const sy = yT + 0.25 + sh / 2;
+    const sr = SAL.R - 0.45;
+    for (const [a0, a1] of spans) {
+      const a = (a0 + a1) / 2;
+      const yaw = Math.atan2(-Math.cos(rad(a)), -Math.sin(rad(a))); // vender inn mot salen
+      const scr = new THREE.Group();
+      const fr = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.12, sh + 0.12, 0.06), frameMat);
+      fr.castShadow = true;
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), screenMat);
+      face.position.z = 0.032;
+      const valance = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.2, 0.14, 0.14), frameMat); // kassetten øverst
+      valance.position.y = sh / 2 + 0.13;
+      scr.add(fr, face, valance);
+      for (const dx of [-sw / 2 + 0.2, sw / 2 - 0.2]) {
+        const top = tentCeilingY(sr);
+        const len = top - (sy + sh / 2 + 0.2);
+        const c = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, len, 4), steel);
+        c.position.set(dx, sh / 2 + 0.2 + len / 2, 0);
+        scr.add(c);
+      }
+      scr.position.copy(polar(sr, a, sy));
+      scr.rotation.y = yaw;
+      G.add(scr);
+    }
+  }
   // galleriet bak søylene: gulv, himling, yttervegg med monogramvinduene, endevegger ved scenetårnene
   {
     const gA0 = SAL.stageGap[1] + 2;
@@ -542,23 +779,14 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[] } {
   const cornice = new THREE.Mesh(new THREE.CylinderGeometry(SAL.R - 0.25, SAL.R - 0.05, SAL.corniceTop - SAL.friezeTop, 128, 1, true), mat(T.PAL.cream, { side: THREE.DoubleSide }));
   cornice.position.y = (SAL.friezeTop + SAL.corniceTop) / 2;
   G.add(cornice);
-  // taket: kjegle fra gesimsen til ringen, så en flat kuppel
+  // taket: duken går som en kjegle fra gesimsen opp til kransen
   const prof: THREE.Vector2[] = [];
-  const N = 40;
+  const N = 30;
   for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    let r: number;
-    let y: number;
-    if (t < 0.6) {
-      const u = t / 0.6;
-      r = SAL.R - 0.25 + (SAL.ringR - (SAL.R - 0.25)) * u;
-      y = SAL.corniceTop + (SAL.ringY - SAL.corniceTop) * (u * 0.85 + 0.15 * Math.sin((u * Math.PI) / 2));
-    } else {
-      const u = (t - 0.6) / 0.4;
-      r = SAL.ringR * Math.cos((u * Math.PI) / 2);
-      y = SAL.ringY + (SAL.apex - SAL.ringY) * Math.sin((u * Math.PI) / 2);
-    }
-    prof.push(new THREE.Vector2(Math.max(r, 0.001), y));
+    const u = i / N;
+    const r = SAL.R - 0.25 + (SAL.ringR - (SAL.R - 0.25)) * u;
+    const y = SAL.corniceTop + (SAL.ringY - SAL.corniceTop) * (u * 0.85 + 0.15 * Math.sin((u * Math.PI) / 2));
+    prof.push(new THREE.Vector2(r, y));
   }
   const ceilTex = T.tentStripes(28);
   const ceiling = new THREE.Mesh(
@@ -567,10 +795,60 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[] } {
   );
   ceiling.receiveShadow = true;
   G.add(ceiling);
-  const rosette = new THREE.Mesh(new THREE.CircleGeometry(0.7, 48), cream);
-  rosette.rotation.x = Math.PI / 2;
-  rosette.position.y = SAL.apex - 0.02;
-  G.add(rosette);
+  // kransen (etter bilde fra salen): et rundt, loddrett bånd med mørkerød meander på krem, en list nederst,
+  // tagget kant øverst og små spotter langs innsiden; inni er taket hvitt og svakt hvelvet
+  {
+    const R = SAL.ringR;
+    const y0 = SAL.ringY;
+    const y1 = y0 + SAL.kransH;
+    const bandTex = T.kransBand();
+    bandTex.repeat.set(7, 1);
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(R, R, SAL.kransH, 140, 1, true),
+      new THREE.MeshStandardMaterial({ map: bandTex, roughness: 0.6, side: THREE.DoubleSide }),
+    );
+    band.position.y = (y0 + y1) / 2;
+    G.add(band);
+    // listen nederst, der duken møter båndet
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(R - 0.02, 0.07, 8, 140), cream);
+    lip.rotation.x = Math.PI / 2;
+    lip.position.y = y0 + 0.02;
+    G.add(lip);
+    // tagget kant øverst: blokker på innsiden av båndet
+    const teeth = 56;
+    const tooth = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.24, 0.32), cream, teeth);
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    for (let i = 0; i < teeth; i++) {
+      const a = (i / teeth) * Math.PI * 2;
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a);
+      m.compose(new THREE.Vector3((R - 0.09) * Math.cos(a), y1 - 0.05, (R - 0.09) * Math.sin(a)), q, new THREE.Vector3(1, 1, 1));
+      tooth.setMatrixAt(i, m);
+    }
+    G.add(tooth);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.2, R, 0.08, 140, 1, true), mat(T.PAL.cream, { roughness: 0.6, side: THREE.DoubleSide }));
+    rim.position.y = y1 - 0.18;
+    G.add(rim);
+    // spotter langs innsiden øverst, rettet ned i salen
+    const spots = 14;
+    const spot = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.26, 0.2), mat(0x15161a, { roughness: 0.5, metalness: 0.4 }), spots);
+    for (let i = 0; i < spots; i++) {
+      const a = ((i + 0.5) / spots) * Math.PI * 2;
+      q.setFromEuler(new THREE.Euler(0, -a, 0.35));
+      m.compose(new THREE.Vector3((R - 0.4) * Math.cos(a), y1 - 0.42, (R - 0.4) * Math.sin(a)), q, new THREE.Vector3(1, 1, 1));
+      spot.setMatrixAt(i, m);
+    }
+    G.add(spot);
+    // den hvite takflata
+    const dome: THREE.Vector2[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const r = R * (1 - i / 16);
+      dome.push(new THREE.Vector2(Math.max(r, 0.001), kransCeilingY(r)));
+    }
+    const white = new THREE.Mesh(new THREE.LatheGeometry(dome, 96), mat('#ecebe6', { roughness: 0.9, side: THREE.DoubleSide }));
+    white.receiveShadow = true;
+    G.add(white);
+  }
 
   // ---------- Scenen ----------
   // Plan 2: scenekanten er en bue (r ≈ 9 m) mellom de to sidetårnene, sideveggene snevrer inn mot
@@ -581,45 +859,67 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[] } {
   const [pN, pS] = SAL.portal;
   const [fN0, fN1] = SAL.funnelN;
   const [fS0, fS1] = SAL.funnelS;
-  const aArc0 = SAL.stageGap[0] + gapDeg(SAL.stageFrontR) * 1.1; // ikke inn i midtgangstrappene
-  const aArc1 = SAL.stageGap[1] - gapDeg(SAL.stageFrontR) * 1.1;
+  // Helt ytterst går scenen ned i trapper mot hver side (tangentielt, bort fra sceneaksen), innenfor
+  // de blå veggene. Selve scenekanten (buen) stopper der trappene begynner.
+  const aEdge0 = SAL.stageGap[0] + gapDeg(SAL.stageFrontR) * 1.1; // ikke inn i midtgangstrappene
+  const aEdge1 = SAL.stageGap[1] - gapDeg(SAL.stageFrontR) * 1.1;
+  const stairLen = 1.2; // tre trinn à 0,4 m
+  const stairDeg = (stairLen / (SAL.stageFrontR + 0.7)) * (180 / Math.PI);
+  const aArc0 = aEdge0 + stairDeg;
+  const aArc1 = aEdge1 - stairDeg;
+  /** Der strålen fra sentrum i vinkel a treffer den blå veggen gjennom w0 -> w1. */
+  const toWall = (a: number, w0: readonly [number, number], w1: readonly [number, number]): [number, number] => {
+    const dx = Math.cos(rad(a));
+    const dz = Math.sin(rad(a));
+    const ex = w1[0] - w0[0];
+    const ez = w1[1] - w0[1];
+    const r = (w0[0] * ez - w0[1] * ex) / (dx * ez - dz * ex);
+    return [r * dx, r * dz];
+  };
   const stagePts: [number, number][] = [];
   for (let i = 0; i <= 32; i++) {
     const a = rad(aArc0 + ((aArc1 - aArc0) * i) / 32);
     stagePts.push([SAL.stageFrontR * Math.cos(a), SAL.stageFrontR * Math.sin(a)]);
   }
   const [nz, nx] = SAL.stageNarrow;
-  stagePts.push([fS0[0], fS0[1]], [fS1[0], fS1[1]], [sx[0], pS[1]], [sx[0], nz], [nx, nz], [nx, SAL.stageBack], [sx[1], SAL.stageBack], [sx[1], pN[1]], [pN[0], pN[1]], [fN0[0], fN0[1]]);
+  const endS = toWall(aArc1, fS0, fS1);
+  const endN = toWall(aArc0, fN0, fN1);
+  stagePts.push(endS, [fS1[0], fS1[1]], [sx[0], pS[1]], [sx[0], nz], [nx, nz], [nx, SAL.stageBack], [sx[1], SAL.stageBack], [sx[1], pN[1]], [pN[0], pN[1]], endN);
   const ss = new THREE.Shape(stagePts.map(([x, z]) => new THREE.Vector2(x, -z)));
   const sg = new THREE.ExtrudeGeometry(ss, { depth: SAL.stageHeight, bevelEnabled: false, curveSegments: 1 });
   sg.rotateX(-Math.PI / 2);
   const skirt = T.stageSkirt();
   skirt.repeat.set(0.5, 1);
-  const stage = new THREE.Mesh(sg, [mat(0x0c0c0e, { roughness: 0.6 }), mat(0xffffff, { map: skirt, roughness: 0.7 })]);
+  const stageMats = [mat(0x0c0c0e, { roughness: 0.6 }), mat(0xffffff, { map: skirt, roughness: 0.7 })];
+  const stage = new THREE.Mesh(sg, stageMats);
   stage.castShadow = stage.receiveShadow = true;
   G.add(stage);
-  // blå trapp opp til scenen (sørsiden av scenekanten, venstre på bildene)
-  const blueMat = new THREE.MeshStandardMaterial({ color: '#2c55c9', emissive: '#1b3fd0', emissiveIntensity: 0.35, roughness: 0.6 });
-  {
-    const a = 112;
-    const g = new THREE.Group();
-    g.position.copy(polar(SAL.stageFrontR - 0.02, a));
-    g.rotation.y = Math.atan2(-Math.cos(rad(a)), -Math.sin(rad(a))); // lokal +z mot salens sentrum
-    for (let k = 0; k < 3; k++) {
-      const d = 1.2 - 0.4 * k;
-      const st = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.33 * (k + 1), d), blueMat);
-      st.position.set(0, (0.33 * (k + 1)) / 2, d / 2);
-      g.add(st);
+  // trapper i samme utførelse som scenen (svart topp, rødt skjørt med meander nederst): hvert trinn er
+  // en ringsektor fra scenekanten og ut til den blå veggen
+  const stepGeo = (b0: number, b1: number, h: number, w0: readonly [number, number], w1: readonly [number, number]) => {
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 4; i++) {
+      const a = rad(b0 + ((b1 - b0) * i) / 4);
+      pts.push([SAL.stageFrontR * Math.cos(a), SAL.stageFrontR * Math.sin(a)]);
     }
-    G.add(g);
+    pts.push(toWall(b1, w0, w1), toWall(b0, w0, w1));
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: h, bevelEnabled: false, curveSegments: 1 });
+    g.rotateX(-Math.PI / 2);
+    return g;
+  };
+  for (let k = 0; k < 3; k++) {
+    const h = (SAL.stageHeight * (k + 1)) / 3;
+    const d = (stairDeg * k) / 3; // nederste trinn lengst ut mot siden
+    for (const g of [stepGeo(aEdge0 + d, aArc0, h, fN0, fN1), stepGeo(aArc1, aEdge1 - d, h, fS0, fS1)]) {
+      const st = new THREE.Mesh(g, stageMats);
+      st.castShadow = st.receiveShadow = true;
+      G.add(st);
+    }
   }
   // line arrays (samme som i Dødens dal, men mindre) på hver side av portalen, like innenfor sideveggene
   // inn mot scenen og fri av frisen bak. Hengt i kjettinger fra taket (ca. 7,6 m her) og rettet ut mot salen.
   {
-    const ceilAt = (r: number) => {
-      const u = (SAL.R - 0.25 - r) / (SAL.R - 0.25 - SAL.ringR);
-      return SAL.corniceTop + (SAL.ringY - SAL.corniceTop) * (u * 0.85 + 0.15 * Math.sin((u * Math.PI) / 2));
-    };
+    const ceilAt = tentCeilingY;
     const spots: [number, number, number, number][] = [
       [5.62, 8.35, 1.0, -4.0], // nord: posisjon og punktet den peker mot
       [-3.79, 9.31, 1.0, -4.0], // sør (speilet om sceneaksen)
@@ -627,7 +927,7 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[] } {
     G.add(
       buildLineArrays(
         spots.map(([x, z, tx, tz]) => ({ x, y: ceilAt(Math.hypot(x, z)) - 0.05, z, yaw: aimYaw(x, z, tx, tz) })),
-        { scale: 0.65, drop: 0.9 },
+        { scale: 0.65, drop: 0.9, fields: 2 }, // to grillfelt per kasse, så hengen ser mindre ut
       ),
     );
   }
@@ -683,27 +983,149 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[] } {
   const frame = new THREE.Mesh(new THREE.BoxGeometry(8.5, 5.0, 0.08), black);
   frame.position.set((sx[0] + sx[1]) / 2, 4.6, SAL.stageScreen - 0.32);
   G.add(frame);
+  // sceneteppet: mørkerød fløyel som henger helt ned til scenegulvet bak portalen og skjuler alt bak,
+  // med en krem firkantbølge like over nederkanten (som på bildet). Mellom teppet og portalen henger
+  // en trosse med fire blindere (2×2-lys) jevnt fordelt, vendt ut mot salen.
+  {
+    const p0 = new THREE.Vector2(pN[0], pN[1]);
+    const p1 = new THREE.Vector2(pS[0], pS[1]);
+    const dir = p1.clone().sub(p0);
+    const span = dir.length();
+    dir.normalize();
+    const nrm = new THREE.Vector2(dir.y, -dir.x); // inn mot scenen
+    const yaw = -Math.atan2(dir.y, dir.x);
+    const at = (u: number, back: number) => p0.clone().addScaledVector(dir, u).addScaledVector(nrm, back);
+
+    // teppet
+    const W = span + 0.6;
+    const back = 1.1;
+    const y0 = SAL.stageHeight + 0.01;
+    const y1 = portalTop + 0.4;
+    const tex = T.stageCurtain();
+    tex.repeat.set(W / 2, 1);
+    const nu = 260;
+    const nv = 8;
+    const pos: number[] = [];
+    const uvs: number[] = [];
+    for (let j = 0; j <= nv; j++)
+      for (let i = 0; i <= nu; i++) {
+        const s = (i / nu) * W - 0.3;
+        const x = s / 0.3; // folder ca. hver 0,3 m, litt ujevne
+        const off = 0.055 * Math.sin(x * Math.PI * 2) + 0.02 * Math.sin(x * 1.7 + 1.3) + 0.015 * Math.sin(x * 4.3);
+        const p = at(s, back + off);
+        pos.push(p.x, y0 + ((y1 - y0) * j) / nv, p.y);
+        uvs.push(i / nu, j / nv);
+      }
+    const idx: number[] = [];
+    for (let j = 0; j < nv; j++)
+      for (let i = 0; i < nu; i++) {
+        const a = j * (nu + 1) + i;
+        const b = a + nu + 1;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    const cg = new THREE.BufferGeometry();
+    cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    cg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    cg.setIndex(idx);
+    cg.computeVertexNormals();
+    const velvet = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: tex,
+      roughness: 0.85,
+      sheen: 1,
+      sheenColor: new THREE.Color('#c23a50'),
+      sheenRoughness: 0.5,
+      side: THREE.DoubleSide,
+    });
+    const drape = new THREE.Mesh(cg, velvet);
+    drape.receiveShadow = true;
+    G.add(drape);
+
+    // trossen med blinderne
+    const tY = portalTop - 0.05;
+    const tr = truss(span - 0.2, 0, null);
+    const mid = at(span / 2, 0.5);
+    tr.position.set(mid.x, tY, mid.y);
+    tr.rotation.y = yaw;
+    G.add(tr);
+    const cable = new THREE.CylinderGeometry(0.008, 0.008, H - tY, 4);
+    const steel = mat(0x55585e, { roughness: 0.4, metalness: 0.8 });
+    for (const u of [0.15, 0.85]) {
+      const c = new THREE.Mesh(cable, steel);
+      const p = at(span * u, 0.5);
+      c.position.set(p.x, (tY + H) / 2, p.y);
+      G.add(c);
+    }
+    const housing = mat(0x141518, { roughness: 0.45, metalness: 0.5 });
+    const lamp = new THREE.MeshStandardMaterial({ color: 0x2a2620, emissive: 0xffd9a0, emissiveIntensity: 0.25, roughness: 0.2, metalness: 0.3 });
+    const cellGeo = new THREE.CircleGeometry(0.1, 20);
+    const boxGeo = new THREE.BoxGeometry(0.56, 0.56, 0.22);
+    const len = span - 0.2;
+    for (let k = 0; k < 4; k++) {
+      const f = new THREE.Group();
+      f.add(new THREE.Mesh(boxGeo, housing));
+      for (const [cx, cy] of [[-0.135, 0.135], [0.135, 0.135], [-0.135, -0.135], [0.135, -0.135]]) {
+        const cell = new THREE.Mesh(cellGeo, lamp);
+        cell.position.set(cx, cy, 0.112);
+        f.add(cell);
+      }
+      const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.05), housing);
+      yoke.position.y = 0.36;
+      f.add(yoke);
+      for (const sx2 of [-0.31, 0.31]) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.36, 0.05), housing);
+        arm.position.set(sx2, 0.18, 0);
+        f.add(arm);
+      }
+      f.position.set(-len / 2 + ((k + 0.5) * len) / 4, -0.16 - 0.4, 0);
+      f.rotation.x = 0.22; // litt ned mot salen
+      tr.add(f);
+    }
+  }
 
   // ---------- Riggen ----------
   const stageAim = new THREE.Vector3(2.2, SAL.stageHeight, 12.5);
-  const floorAim = new THREE.Vector3(0, 0, 1);
-  const trusses: [number, number, number, number, THREE.Vector3][] = [
-    [-3.4, 8.7, 17, 9, floorAim],
-    [2.8, 8.45, 17, 9, stageAim],
-    [8.2, 7.7, 13, 7, stageAim],
-  ];
-  const cable = new THREE.CylinderGeometry(0.008, 0.008, 1, 4);
-  for (const [z, y, len, n, aim] of trusses) {
-    const tr = truss(len, n, aim);
-    tr.position.set(z > 7 ? 2.2 : 0.4, y, z);
+  const AXIS = (SAL.stageGap[0] + SAL.stageGap[1]) / 2; // sceneaksen (84,5°)
+  /** Punkt på sceneaksen: `along` ut fra sentrum, `side` på tvers (positiv mot nord, +x). */
+  const onAxis = (along: number, side: number, y: number) =>
+    polar(along, AXIS, y).add(polar(side, AXIS - 90));
+  // Den åttekantede riggen under kransen: én rett side mot scenen. Ingen lamper på den sida eller de to
+  // skrå sidene ved siden av; én moving head på hver av de to neste sidene på hver kant, og to på den
+  // bakerste sida (over båset). Rettet mot ulike punkter på scenen, så strålene krysser.
+  const rigHeads: [number, number][] = [[2, 0], [3, 0], [4, -1.0], [4, 1.0], [5, 0], [6, 0]];
+  G.add(
+    buildOctoRig({
+      apothem: 5.0,
+      y: 8.6,
+      facing: AXIS,
+      heads: rigHeads,
+      aims: [
+        onAxis(10.5, 2.6, SAL.stageHeight), // side 2 (sør): på skrå over til nordsiden
+        onAxis(12.0, 1.2, SAL.stageHeight),
+        onAxis(13.5, 0.8, SAL.stageHeight), // bakerste side, sørlige lampe
+        onAxis(13.5, -0.8, SAL.stageHeight), // og den nordlige
+        onAxis(12.0, -1.2, SAL.stageHeight),
+        onAxis(10.5, -2.6, SAL.stageHeight), // side 6 (nord): over til sørsiden
+      ],
+      ceilingAt: (r) => (r < SAL.ringR ? kransCeilingY(r) : tentCeilingY(r)),
+    }),
+  );
+  // Den rette trussen foran høyttalerne: på tvers av sceneaksen, litt ut fra scenen
+  {
+    const len = 11;
+    const along = 7.6;
+    const y = 7.55;
+    const tr = truss(len, 7, stageAim);
+    tr.position.copy(onAxis(along, 0, y));
+    tr.rotation.y = rad(90 - AXIS); // trussens lokale x på tvers av sceneaksen
     G.add(tr);
-    for (const dx of [-len / 2 + 0.4, len / 2 - 0.4]) {
-      const x = tr.position.x + dx;
-      const r = Math.hypot(x, z);
-      const top = r < SAL.ringR ? SAL.ringY : SAL.corniceTop + ((SAL.R - r) / (SAL.R - SAL.ringR)) * (SAL.ringY - SAL.corniceTop);
+    const cable = new THREE.CylinderGeometry(0.008, 0.008, 1, 4);
+    for (const s of [-len / 2 + 0.4, len / 2 - 0.4]) {
+      const p = onAxis(along, s, y);
+      const top = tentCeilingY(Math.hypot(p.x, p.z));
       const c = new THREE.Mesh(cable, black);
       c.scale.y = top - y;
-      c.position.set(x, (top + y) / 2, z);
+      c.position.set(p.x, (top + y) / 2, p.z);
       G.add(c);
     }
   }
@@ -752,9 +1174,13 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[] } {
   const stations: Station[] = [
     { name: 'Galleriet', position: new THREE.Vector3(5.2, 5.0, -8.9), target: new THREE.Vector3(2.2, 2.0, 9.0) },
     { name: 'Sidegalleriet', position: new THREE.Vector3(9.0, 4.9, 4.6), target: new THREE.Vector3(-3.5, 2.2, -1.5) },
+    // bak teknikkbordet på det øverste nivået over inngangen, ut over salen mot scenen
+    { name: 'Teknikken', position: polar(10.95, 271, SAL.gallery + 1.7), target: new THREE.Vector3(1.6, 2.4, 8.5) },
     { name: 'Gulvet', position: new THREE.Vector3(0.4, 1.65, -3.6), target: new THREE.Vector3(2.0, 3.2, 12) },
+    // rett opp i kransen midt i taket (kontrollene tillater ikke helt loddrett, så litt på skrå mot scenen)
+    { name: 'Kransen', position: new THREE.Vector3(0, 1.7, -2.0), target: new THREE.Vector3(0, SAL.apex, 0) },
     { name: 'Scenen', position: new THREE.Vector3(2.2, 2.8, 10.8), target: new THREE.Vector3(0, 3.6, -8) },
-    { name: 'Rundhallen', position: new THREE.Vector3(-1.2, -3.85, 4.2), target: new THREE.Vector3(0.6, -3.1, -11) },
+    { name: 'Rundhallen', position: new THREE.Vector3(-0.9, -3.75, -9.4), target: new THREE.Vector3(0.1, -4.3, 2.5) }, // fra inngangen mot Rundbaren
     { name: 'Gangen', position: gangPoint(0, -3.85, 12.4), target: gangPoint(0, -2.75, 25.5) },
   ];
   // alt utenom Rundhallen-delen i én gruppe («salen»), slått sammen for færre tegnekall

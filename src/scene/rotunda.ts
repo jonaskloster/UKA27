@@ -513,16 +513,114 @@ export function buildRotunda(m: Massing, covers: Cover[]) {
   roof.castShadow = true;
   roof.userData.enter = 'storsalen';
   enter.push(roof);
-  const cupola = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.4, 0.7, 64), roofMat);
-  cupola.position.set(cx, yR + roofH + 0.35, cz);
-  const cupTop = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 2.1, 0.4, 64), roofMat);
-  cupTop.position.set(cx, yR + roofH + 0.9, cz);
-  G.add(bell, cornice, gutter, roof, cupola, cupTop);
-  for (const [dx, dz, h, lean] of [[3.5, -6, 8, 0.05], [5.5, -4.5, 7, -0.04], [7.2, -2.5, 8.5, 0.07]] as const) {
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, h, 6), pipeMat);
-    mast.position.set(cx + dx, y0 + 1.6 + h / 2, cz + dz);
-    mast.rotation.z = lean;
-    G.add(mast);
+  G.add(bell, cornice, gutter, roof);
+
+  // ---------- Lanterninen på toppen (etter bilder av taket) ----------
+  // Lav, rund overbygning med en rad matte vinduer under et bredt, mørkt og flatt «lokk» som stikker godt
+  // ut. På lokket står tre hvite master i en trekant som heller utover hver sin vei, holdt sammen av
+  // strekkstag til en ring i midten. En liten aluminiumsstige går fra taket og
+  // opp til lokket på siden mot nybygget.
+  {
+    const yTop = yR + roofH; // toppen av takkjeglen (radius 2,4)
+    const drumR = 2.0;
+    const drumH = 0.95;
+    const capR = 2.95;
+    const capH = 0.34;
+    const dark = new THREE.MeshStandardMaterial({ color: '#2b2d30', roughness: 0.6, metalness: 0.35 });
+    const capMat = new THREE.MeshStandardMaterial({ color: '#33363a', roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide });
+    const paneMat = new THREE.MeshStandardMaterial({ color: '#c4c9cc', emissive: '#c9cfd2', emissiveIntensity: 0.06, roughness: 0.3 });
+    const white = new THREE.MeshStandardMaterial({ color: '#eef0f1', roughness: 0.35, metalness: 0.3 });
+    const alu = new THREE.MeshStandardMaterial({ color: '#b9bdc2', roughness: 0.3, metalness: 0.85 });
+    // trommelen med vinduer (mørke karmer, matte ruter)
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(drumR, drumR, drumH, 64), dark);
+    drum.position.set(cx, yTop + drumH / 2, cz);
+    G.add(drum);
+    const panes = 14;
+    const paneW = ((2 * Math.PI * drumR) / panes) * 0.8;
+    const pane = new THREE.InstancedMesh(new THREE.BoxGeometry(paneW, drumH * 0.72, 0.03), paneMat, panes);
+    const o3 = new THREE.Object3D();
+    for (let k = 0; k < panes; k++) {
+      const a = ((k + 0.5) / panes) * Math.PI * 2;
+      o3.position.set(cx + (drumR + 0.03) * Math.cos(a), yTop + drumH * 0.47, cz + (drumR + 0.03) * Math.sin(a));
+      o3.rotation.set(0, Math.PI / 2 - a, 0);
+      o3.updateMatrix();
+      pane.setMatrixAt(k, o3.matrix);
+    }
+    G.add(pane);
+    // lokket: bred, flat skive med en høy, mørk kant (beslag) og svakt fall utover
+    const yCap = yTop + drumH;
+    const capProf = [
+      [drumR, yCap], [capR - 0.04, yCap + 0.02], [capR, yCap + 0.05], [capR, yCap + capH], [capR - 0.05, yCap + capH + 0.02],
+      [1.3, yCap + capH + 0.12], [0.001, yCap + capH + 0.14],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+    const cap = new THREE.Mesh(new THREE.LatheGeometry(capProf, 96), capMat);
+    cap.position.set(cx, 0, cz);
+    cap.castShadow = true;
+    G.add(cap);
+    const capTop = yCap + capH + 0.13;
+    // retningen mot nybygget (stigen) og tvers på den
+    const aN = rad(87);
+    const dirN = new THREE.Vector3(Math.cos(aN), 0, Math.sin(aN));
+    const side = new THREE.Vector3(-Math.sin(aN), 0, Math.cos(aN));
+    const at = (u: number, w: number, y: number) => new THREE.Vector3(cx, y, cz).addScaledVector(side, u).addScaledVector(dirN, w);
+    const rod = (a: THREE.Vector3, b: THREE.Vector3, rad0: number, m: THREE.Material, seg = 10) => {
+      const d = b.clone().sub(a);
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rad0, rad0, d.length(), seg), m);
+      mesh.position.copy(a).add(b).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+      mesh.castShadow = true;
+      G.add(mesh);
+      return mesh;
+    };
+    // tre master i en trekant, hver heller utover i sin egen retning (120° mellom), på trekantede braketter.
+    // Den ene peker bort fra nybygget, så de to andre står til hver side sett fra stigen.
+    const lean = rad(13);
+    const mastL = 8.4;
+    const footR = 0.95;
+    const hubY = capTop + 2.6;
+    const hub = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 6, 16), white);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.set(cx, hubY, cz);
+    G.add(hub);
+    for (let k = 0; k < 3; k++) {
+      const a = aN + Math.PI + (k * 2 * Math.PI) / 3;
+      const out = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const foot = new THREE.Vector3(cx, capTop, cz).addScaledVector(out, footR);
+      const top = foot.clone().addScaledVector(out, Math.sin(lean) * mastL).setY(capTop + Math.cos(lean) * mastL);
+      rod(foot, top, 0.07, white);
+      // brakett: trekantet plate i masteretningen, på en fotplate
+      const tri = new THREE.Shape([new THREE.Vector2(-0.32, 0), new THREE.Vector2(0.32, 0), new THREE.Vector2(0.05, 0.75), new THREE.Vector2(-0.05, 0.75)]);
+      const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, { depth: 0.04, bevelEnabled: false }), white);
+      plate.position.copy(foot);
+      plate.lookAt(plate.position.clone().add(new THREE.Vector3(-out.z, 0, out.x))); // platen står i planet til masten
+      plate.translateZ(-0.02);
+      G.add(plate);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.06, 0.7), white);
+      base.position.copy(foot).setY(capTop + 0.03);
+      base.lookAt(base.position.clone().add(out));
+      G.add(base);
+      // strekkstag fra ringen i midten ut til masten
+      const tOut = foot.clone().addScaledVector(out, Math.tan(lean) * (hubY + 0.2 - capTop)).setY(hubY + 0.2);
+      rod(new THREE.Vector3(cx, hubY, cz).addScaledVector(out, 0.2), tOut, 0.012, alu, 5);
+      const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.06, 10), white);
+      clamp.position.copy(tOut);
+      G.add(clamp);
+    }
+    // aluminiumsstige fra takflaten opp til kanten av lokket, mot nybygget
+    {
+      const footR = capR + 0.75;
+      const roofY = yR + roofH * ((R0 + 0.04 - footR) / (R0 + 0.04 - 2.4));
+      const topR = capR + 0.02;
+      const topY = yCap + capH + 0.1;
+      for (const u of [-0.42, 0.42]) rod(at(u, footR, roofY), at(u, topR, topY), 0.03, alu, 6);
+      const rungs = 5;
+      for (let k = 1; k <= rungs; k++) {
+        const t = k / (rungs + 1);
+        const w = footR + (topR - footR) * t;
+        const y = roofY + (topY - roofY) * t;
+        rod(at(-0.42, w, y), at(0.42, w, y), 0.018, alu, 6);
+      }
+    }
   }
 
   // ---------- Nedløpsrør med albue og braketter ----------

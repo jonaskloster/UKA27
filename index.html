@@ -2,18 +2,32 @@
 <html lang="nb">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Samfundet 3D – UKA-27</title>
   </head>
   <body>
     <div id="app"></div>
     <!-- lasteskjerm: vises med en gang, tones ut av main.ts når kartet over omgivelsene er lagt inn -->
-    <div id="laster" role="status" aria-live="polite">
-      <div class="laster-boks">
-        <h1>UKA<span>-27</span></h1>
-        <p class="laster-tekst">Bygger Samfundet …</p>
-        <div class="laster-linje"><i></i></div>
-      </div>
+    <div id="laster" role="progressbar" aria-label="Laster" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <svg class="laster-logo" viewBox="-20 -60 2040 641" aria-hidden="true">
+        <defs>
+          <clipPath id="laster-clip">
+            <path d="M0 0H244V250A30 30 0 0 0 304 250V0H549V280A274.5 274.5 0 0 1 0 280Z"/>
+            <path d="M609 0H855V185L968 0H1229L1062 280L1229 561H968L855 376V561H609Z"/>
+            <path d="M1454 0H1805L2000 561H1724L1629 282L1535 561H1259Z"/>
+          </clipPath>
+        </defs>
+        <g class="laster-tom">
+          <path d="M0 0H244V250A30 30 0 0 0 304 250V0H549V280A274.5 274.5 0 0 1 0 280Z"/>
+          <path d="M609 0H855V185L968 0H1229L1062 280L1229 561H968L855 376V561H609Z"/>
+          <path d="M1454 0H1805L2000 561H1724L1629 282L1535 561H1259Z"/>
+        </g>
+        <g clip-path="url(#laster-clip)">
+          <g class="laster-niva" style="transform: translateY(581px)">
+            <path class="laster-bolge" d="M-520 0 q130 -26 260 0 t260 0 q130 -26 260 0 t260 0 q130 -26 260 0 t260 0 q130 -26 260 0 t260 0 q130 -26 260 0 t260 0 q130 -26 260 0 t260 0 q130 -26 260 0 t260 0 V720 H-520 Z"/>
+          </g>
+        </g>
+      </svg>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

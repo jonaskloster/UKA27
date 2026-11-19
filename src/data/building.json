@@ -495,7 +495,7 @@
         },
         {
           "id": "minglehallen",
-          "name": "Minglehallen (galleri)",
+          "name": "Edgar (galleri)",
           "category": "foaje",
           "outline": [
             [
@@ -699,7 +699,7 @@
     },
     {
       "id": "eks-minglehallen-stand",
-      "name": "Eksempel: stand i Minglehallen",
+      "name": "Eksempel: stand i Edgar",
       "type": "stand",
       "roomId": "minglehallen",
       "position": [

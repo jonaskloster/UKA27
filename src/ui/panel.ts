@@ -110,7 +110,11 @@ export function createUI(opts: UIOptions) {
   const groups = [...new Set(opts.venues.map((v) => v.group))];
   side.innerHTML = `
     <header class="brand">
-      <div><h1>UKA<span>-27</span></h1><p class="muted">Lokaler og synlighet for partnere</p></div>
+      <div>
+        <h1 class="brand-logo"><svg viewBox="0 0 2000 561" role="img" aria-label="UKA"><path d="M0 0H244V250A30 30 0 0 0 304 250V0H549V280A274.5 274.5 0 0 1 0 280Z"/><path d="M609 0H855V185L968 0H1229L1062 280L1229 561H968L855 376V561H609Z"/><path d="M1454 0H1805L2000 561H1724L1629 282L1535 561H1259Z"/></svg></h1>
+        <p class="brand-tag">Det du har ventet på</p>
+        <p class="muted">Lokaler og synlighet for partnere</p>
+      </div>
       <button class="icon" data-collapse title="Skjul panelet" aria-label="Skjul panelet">‹</button>
     </header>
     <nav class="places" role="tablist">
@@ -203,9 +207,12 @@ export function createUI(opts: UIOptions) {
   pill.className = 'menu-pill hidden';
   pill.innerHTML = '☰ Meny';
   document.body.appendChild(pill);
+  // på mobil sentrerer main.ts kameraet over bunnarket; si fra når det skjules eller vises
+  const relayout = () => window.dispatchEvent(new Event('resize'));
   const collapse = (on: boolean) => {
     side.classList.toggle('collapsed', on);
     pill.classList.toggle('hidden', !on);
+    relayout();
   };
   side.querySelector<HTMLButtonElement>('[data-collapse]')!.onclick = () => collapse(true);
   pill.onclick = () => collapse(false);
@@ -291,7 +298,7 @@ export function createUI(opts: UIOptions) {
     ${lower('samfundet', 'Samfundet')}
     ${lower('dal', 'Dødens dal')}
     <button class="tour-fs" data-fs>${FS_ICON}<span>Fullskjerm</span></button>
-    <p class="tour-skip">Klikk eller trykk Esc for å ta over kameraet</p>`;
+    <p class="tour-skip">${matchMedia('(pointer: coarse)').matches ? 'Trykk på skjermen for å ta over kameraet' : 'Klikk eller trykk Esc for å ta over kameraet'}</p>`;
   document.body.appendChild(tourEl);
   const tourBlack = tourEl.querySelector<HTMLElement>('.tour-black')!;
   const tourBlocks = tourEl.querySelectorAll<HTMLElement>('.tour-lower');
@@ -350,11 +357,6 @@ export function createUI(opts: UIOptions) {
   const info = document.createElement('section');
   info.className = 'info hidden';
   document.body.appendChild(info);
-
-  const label = document.createElement('div');
-  label.className = 'enter-label hidden';
-  label.innerHTML = '<b>Storsalen</b><span>Klikk for å gå inn</span>';
-  document.body.appendChild(label);
 
   let mode: Mode = 'ute';
   let placeNow: PlaceId = 'samfundet';
@@ -420,7 +422,10 @@ export function createUI(opts: UIOptions) {
     /** Omvisningen pågår: panelet skjules og overlegget vises. */
     setTour(on: boolean) {
       tourEl.classList.toggle('hidden', !on);
-      document.body.classList.toggle('touring', on);
+      if (document.body.classList.contains('touring') !== on) {
+        document.body.classList.toggle('touring', on);
+        relayout();
+      }
       if (!on) {
         tourEl.classList.remove('show-logo');
         tourBlocks.forEach((el) => el.classList.remove('on'));
@@ -475,11 +480,6 @@ export function createUI(opts: UIOptions) {
     },
     setStation(i: number | null) {
       side.querySelectorAll<HTMLButtonElement>('[data-station]').forEach((b) => b.classList.toggle('active', Number(b.dataset.station) === i));
-    },
-    /** Etikett over rundbygget i bygg-visningen (skjermkoordinater, eller null for å skjule). */
-    placeLabel(p: { x: number; y: number } | null) {
-      label.classList.toggle('hidden', !p);
-      if (p) label.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
     },
     showInfo(data: Info) {
       if (!data) {

@@ -10,7 +10,8 @@ import { glow } from './glow';
 
 type HeightAt = (x: number, z: number) => number;
 
-export function buildStreets(heightAt: HeightAt) {
+/** `blocked(x, z)`: sant der et gatelys ikke kan stå (f.eks. helt inntil rundbygget foran Sesam). */
+export function buildStreets(heightAt: HeightAt, blocked: (x: number, z: number) => boolean = () => false) {
   const G = new THREE.Group();
   G.name = 'gater';
   // Selve gatene og fortauene tegnes av veinettet i kartet over omgivelsene (kartVeier.ts), så de henger
@@ -32,6 +33,7 @@ export function buildStreets(heightAt: HeightAt) {
     const nz = t.x;
     const x = p.x + nx * (walkway.width / 2 - 0.4);
     const z = p.y + nz * (walkway.width / 2 - 0.4);
+    if (blocked(x, z)) continue;
     const g = heightAt(x, z);
     const ry = Math.atan2(nx, nz); // armen peker ut over gata
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 6.5, 8), poleMat);
