@@ -179,12 +179,16 @@ def bridge(mesh, poly, height_at, deck=1.2, rail=1.1, pier_spacing=None, ground_
     end = lambda sv: (a[0] + ax[0] * sv + nx[0] * tm, a[1] + ax[1] * sv + nx[1] * tm)
     ya, yb = height_at(*end(-3.0)), height_at(*end(L + 3.0))
     ytop = lambda x, z: ya + (yb - ya) * min(1, max(0, s((x, z)) / L)) + 0.05
-    mesh.prism(poly, lambda x, z: ytop(x, z) - deck, ytop, bottom=True)
+    # hjørnene i endene (skrå ender gir spisse hjørner) senkes under bakken, så dekket ikke titter fram ved
+    # siden av veien der den kommer inn på brua; veien selv bruker ytop
+    top_mesh = lambda x, z: min(ytop(x, z), height_at(x, z) - 0.3) if min(s((x, z)), L - s((x, z))) < 14 else ytop(x, z)
+    mesh.prism(poly, lambda x, z: ytop(x, z) - deck, top_mesh, bottom=True)
     # rekkverk langs langsidene
     for i in range(len(poly)):
         p, q = poly[i - 1], poly[i]
         seg = math.dist(p, q)
         if seg < 2 or abs(((q[0] - p[0]) * ax[0] + (q[1] - p[1]) * ax[1]) / seg) < 0.9: continue
+        if seg < 0.25 * L: continue  # korte, skrå biter i endene (der veien kommer inn) får ikke rekkverk
         inn = ((q[1] - p[1]) / seg * 0.3, -(q[0] - p[0]) / seg * 0.3)  # 0,3 m inn mot dekket
         strip = ccw([p, q, (q[0] + inn[0], q[1] + inn[1]), (p[0] + inn[0], p[1] + inn[1])])
         mesh.prism(strip, ytop, lambda x, z: ytop(x, z) + rail)
@@ -200,3 +204,4 @@ def bridge(mesh, poly, height_at, deck=1.2, rail=1.1, pier_spacing=None, ground_
             corners = [(sv - ht, -hw), (sv + ht, -hw), (sv + ht, hw), (sv - ht, hw)]
             rect = ccw([(a[0] + ax[0] * u + nx[0] * (tm + v), a[1] + ax[1] * u + nx[1] * (tm + v)) for u, v in corners])
             mesh.prism(rect, lambda x, z: g - 1.0, lambda x, z: ytop(x, z) - deck)
+    return poly, ytop  # omrisset og høyden på dekket (for veinettet over brua)

@@ -24,6 +24,8 @@ import ukaLogoUrl from '../assets/uka-logo.png';
  */
 
 const BPM = 128;
+/** CO2-søylene i hjørnene av scenen er av foreløpig (til de ser mer ekte ut); koden står klar. */
+const CO2_ON = false;
 const SECTION = 16; // slag per del (mønster, farge og visual skifter)
 const PALETTE = ['#ff2638', '#ff3fd2', '#3a6bff', '#ffb02e', '#2ff0ff', '#a24bff'].map((c) => new THREE.Color(c));
 const CLOTHES = ['#1b1c20', '#2a2d33', '#3a3f47', '#47362d', '#5b1f24', '#1f3150', '#6d6a64', '#2c3b2a', '#8a8a86', '#4a2b4f', '#b9b2a6', '#24262b'];
@@ -41,6 +43,8 @@ export interface Drive {
   pyro: boolean;
   /** Laserpartier: bare lasere, alt annet lys er av. */
   laser?: boolean;
+  /** Blinderne lyser opp publikum (slutten av aftermovien), 0–1: toner ut med lyden når videoen slutter. */
+  blind?: number;
   /** Fargen i videoen akkurat nå (lyset følger den), og om videoen nettopp klippet (nytt lysmønster). */
   tint?: THREE.Color | null;
   cut?: boolean;
@@ -269,9 +273,12 @@ export function buildConcert(site: ConcertSite) {
   addTruss(parX, parY, stage.halfZ - 0.5); // P: par-lamper mot scenen
   const beamX = stage.x + 3.9;
   const beamY = trussY + 0.35;
-  addTruss(beamX, beamY + 0.5, stage.halfZ + 0.5); // B: smale beam-lamper
   const spotX = stage.x + 5.3;
   const spotY = trussY + 0.75;
+  addTruss(beamX, beamY + 0.5, stage.halfZ + 0.5); // B: smale beam-lamper
+  const midX = (beamX + spotX) / 2;
+  const midY = trussY + 0.55;
+  addTruss(midX, midY + 0.5, stage.halfZ); // M: moving heads mellom B og C, følger bevegelsene til B
   addTruss(spotX, spotY + 0.5, stage.halfZ - 0.5); // C: spotter med bredere stråler
   const washX = stage.x + 5.9;
   const washY = trussY - 0.6;
@@ -349,6 +356,8 @@ export function buildConcert(site: ConcertSite) {
   const across = (n: number, half: number, x: number, y: number) => Array.from({ length: n }, (_, i) => [x, y, -half + (i * half * 2) / (n - 1)] as [number, number, number]);
   // B: 14 smale beam-lamper (tynne, skarpe stråler langt ut i salen)
   const beamBank = makeBank(across(14, stage.halfZ - 0.2, beamX, beamY), beamGeometry(62, 0.05, 0.75, 12), 2.6, 0.9, 0.09, bodyHang, 0.32);
+  // M: 12 moving heads mellom B og C, litt bredere stråler enn B, som peker ut over publikum
+  const midBank = makeBank(across(12, stage.halfZ - 0.7, midX, midY), beamGeometry(58, 0.08, 1.2, 14), 2.3, 1.0, 0.11, bodyHang, 0.32);
   // C: 12 spotter med bredere stråler
   const spotBank = makeBank(across(12, stage.halfZ - 1.2, spotX, spotY), beamGeometry(48, 0.12, 2.3, 16), 2.0, 1.1, 0.13, bodyHang, 0.32);
   // W: 12 wash-lamper som lyser rett ned på scenen (søyler av lys foran LED-veggen)
@@ -363,7 +372,7 @@ export function buildConcert(site: ConcertSite) {
     f.i = k % 4; // høyden i tårnet
     f.u = f.side;
   });
-  const banks = [beamBank, spotBank, washBank, parBank, towerBank];
+  const banks = [beamBank, midBank, spotBank, washBank, parBank, towerBank];
 
   // ---------- blindere, strobe-lister og LED-bars ----------
   // Selvlysende flater og additive glorier: ingen ekte lyskilder (antallet lys holdes fast).
@@ -615,11 +624,16 @@ export function buildConcert(site: ConcertSite) {
       clipping: true,
       fog: false,
     });
+  const SHOTS = 6;
   const ALT = 0.4; // når knappen holdes inne: hver halvdel brenner 0,4 s, og er av like lenge
   const flameGeo = new THREE.PlaneGeometry(2.4, FLAME_H, 1, 1);
   flameGeo.translate(0, FLAME_H / 2, 0);
   const smokeDark = new THREE.SpriteMaterial({ map: smokeMat.map, color: 0x2a2624, transparent: true, opacity: 0, depthWrite: false, fog: false });
-  /** Ett skudd fra en flammekaster. Hver har to, så den forrige får brenne ut mens den neste skyter opp. */
+  /**
+   * Ett skudd fra en flammekaster. Hvert trykk gir et fullt skudd, og de forrige får brenne ut mens det neste
+   * skyter opp. Et skudd varer ca. 0,95 s, og ingen rekker mer enn 6 trykk i sekundet, så SHOTS holder; trykker
+   * man enda fortere, startes det eldste på nytt.
+   */
   interface Shot {
     mesh: THREE.Mesh;
     mat: THREE.ShaderMaterial;
@@ -643,7 +657,7 @@ export function buildConcert(site: ConcertSite) {
     unit.position.set(x, stage.y + 0.16, z);
     G.add(unit);
     const shots: Shot[] = [];
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < SHOTS; i++) {
       const mat = flameMat();
       const mesh = new THREE.Mesh(flameGeo, mat);
       mesh.position.set(x, stage.y + 0.3, z);
@@ -689,6 +703,7 @@ export function buildConcert(site: ConcertSite) {
     co2.push({ x: stage.x + 0.6, z, age: -1, life: 1.6, height: 9, sprites, mat });
   }
   const fireCo2 = () => {
+    if (!CO2_ON) return;
     for (const j of co2) j.age = 0;
   };
   const fireFlames = (which: (k: number) => boolean, burn = FLAME_BURN) =>
@@ -761,7 +776,8 @@ export function buildConcert(site: ConcertSite) {
         sp.scale.setScalar((1.2 + 2.6 * f) * (0.6 + 0.4 * rise));
       });
     }
-    return glowSum / flames.length;
+    // flere skudd oppå hverandre lyser ikke opp salen mer enn to gjør
+    return Math.min(1.4, glowSum / flames.length);
   };
   // knappen: kort trykk = alle, hold inne = annenhver
   let holdDown = false;
@@ -875,27 +891,47 @@ export function buildConcert(site: ConcertSite) {
   // «Looks»: hvilke lampegrupper som er i bruk. Aldri alt samtidig: hver frase (16 slag) har sin kombinasjon,
   // og gruppene toner inn og ut. Wash-lampene rett ned på scenen passer ikke til denne konserten og er ikke med
   // i noen look, men står i riggen og kan tas i bruk senere.
-  type Grp = 'heads' | 'floor' | 'beams' | 'spots' | 'towers' | 'pars' | 'wash';
+  type Grp = 'heads' | 'floor' | 'beams' | 'mids' | 'spots' | 'towers' | 'pars' | 'wash';
   type Look = Partial<Record<Grp, number>>;
   const LOOKS: Record<PartKind, Look[]> = {
     // første frase etter droppet: smale beams fra riggen og ballyhoo fra scenekanten
-    peak: [{ beams: 1, floor: 1 }, { heads: 1, towers: 1 }, { spots: 1, floor: 1 }, { beams: 1, towers: 1 }],
-    groove: [{ heads: 1 }, { spots: 1 }, { beams: 0.8 }],
-    build: [{ heads: 1 }, { beams: 1 }],
-    break: [{ spots: 1 }, { heads: 1 }],
+    peak: [{ beams: 1, mids: 1, floor: 1 }, { heads: 1, towers: 1 }, { spots: 1, mids: 1, floor: 1 }, { beams: 1, mids: 1, towers: 1 }],
+    groove: [{ heads: 1 }, { spots: 1, mids: 0.8 }, { beams: 0.8, mids: 0.8 }],
+    build: [{ heads: 1, mids: 1 }, { beams: 1, mids: 1 }],
+    break: [{ spots: 1 }, { heads: 1, mids: 0.7 }],
     calm: [{ spots: 1, pars: 0.4 }, { heads: 1, pars: 0.4 }],
     blackout: [{}],
   };
-  const GRPS: Grp[] = ['heads', 'floor', 'beams', 'spots', 'towers', 'pars', 'wash'];
-  const grp: Record<Grp, number> = { heads: 0, floor: 0, beams: 0, spots: 0, towers: 0, pars: 0, wash: 0 };
-  // Få farger: hver del av låta har én hovedfarge og én aksentfarge (som regel hvitt), og de skifter bare
-  // når delen skifter. Rolige partier er dypt blå og fiolette.
+  const GRPS: Grp[] = ['heads', 'floor', 'beams', 'mids', 'spots', 'towers', 'pars', 'wash'];
+  const grp: Record<Grp, number> = { heads: 0, floor: 0, beams: 0, mids: 0, spots: 0, towers: 0, pars: 0, wash: 0 };
+  // Få farger: hver del av låta har én hovedfarge og én aksentfarge, og de skifter bare når delen skifter.
+  // Rødt og blått kjøres ensfarget (ikke blandet med hvitt). Rolige partier er dypt blå og fiolette.
   const SCHEMES = [
-    ['#2340ff', '#ffffff'], // blått og hvitt
-    ['#ff1e2e', '#ffffff'], // rødt og hvitt
+    ['#2340ff', '#2340ff'], // bare blått
+    ['#ff1e2e', '#ff1e2e'], // bare rødt
     ['#ff9a1f', '#fff1dc'], // ravgult og varmt hvitt
     ['#2340ff', '#ff2fa0'], // blått og magenta
   ].map(([x, y]) => [new THREE.Color(x), new THREE.Color(y)]);
+  // Starten av låta (delene fram til det andre droppet, ca. 55 s i aftermovien) holdes i lyse, kalde
+  // farger: blått i flere varianter, ikke rødt og ikke hvitt.
+  const START_PARTS = 8;
+  const COOL_SCHEMES = [
+    ['#3d6bff', '#3d6bff'], // lyst blått
+    ['#29b8ff', '#3d6bff'], // cyan og blått
+    ['#6a4dff', '#3d6bff'], // fiolett og blått
+    ['#29d8ff', '#29d8ff'], // isblått
+  ].map(([x, y]) => [new THREE.Color(x), new THREE.Color(y)]);
+  // Fra oppbyggingen inn mot 2 min i aftermovien (del 12, 1:52) og ut låta: varme farger, rødt, oransje og
+  // ravgult, og de rolige partiene glir mot dyp rødt i stedet for blått (ikke blått sammen med rødt).
+  const WARM_FROM = 12;
+  const WARM_SCHEMES = [
+    ['#ff1e2e', '#ff1e2e'], // bare rødt
+    ['#ff3a12', '#ff7a1a'], // rødoransje og oransje
+    ['#ff1e2e', '#ff9a1f'], // rødt og ravgult
+    ['#e0102a', '#ff4a10'], // dyp rød og rødoransje
+  ].map(([x, y]) => [new THREE.Color(x), new THREE.Color(y)]);
+  const CALM_WARM_A = new THREE.Color('#c80a1a'); // dyp rød
+  const CALM_WARM_B = new THREE.Color('#ff3a0a'); // glødende rødoransje
   const putFix = (bk: Bank, k: number, aim: THREE.Vector3, turn: number, c: THREE.Color, v: number) => {
     const f = bk.fix[k];
     f.dir.lerp(aim, turn).normalize();
@@ -914,7 +950,6 @@ export function buildConcert(site: ConcertSite) {
   const col2 = new THREE.Color();
   const colT = new THREE.Color();
   const col2T = new THREE.Color();
-  const colW = new THREE.Color();
   const WHITE = new THREE.Color(1, 1, 1);
   const CALM_A = new THREE.Color('#1a2fff'); // dyp blå
   const CALM_B = new THREE.Color('#5a24ff'); // fiolett
@@ -938,6 +973,40 @@ export function buildConcert(site: ConcertSite) {
   let motion = 0; // bevegelsesklokka (se mønstrene)
   let lastBeat = 0;
   let wasPeak = false;
+  // Slutten: når aftermovien er over (end()) slukkes showlyset, blinderne toner ned, UKA-logoen kommer på
+  // skjermene og salslyset (lysradene i taket, varmt hvitt) skrus på. Står slik til videoen startes igjen.
+  let endT = -1; // sekunder siden videoen sluttet (−1 = ikke slutt)
+  let blindHold = 0; // blinderne på for fullt (0–1)
+  const HOUSE = new THREE.Color('#ffe6c4');
+  // vanlig taklys i teltet: noen punktlys høyt oppe langs midten, alltid i scenen (så antallet lys holdes
+  // fast), men av til konserten er over
+  const HOUSE_I = 15000;
+  const houseLights = [0.15, 0.5, 0.85].map((u) => {
+    const l = new THREE.PointLight(HOUSE, 0, 80, 2);
+    l.position.set(site.rows.x0 + (site.rows.x1 - site.rows.x0) * u, tent.eave - 0.5, 0);
+    G.add(l);
+    return l;
+  });
+  const still = (t: number): Drive => ({
+    beat: (t * BPM) / 120,
+    kick: 0,
+    level: 0.2,
+    hype: false,
+    pyro: false,
+    part: { kind: 'calm', energy: 0, progress: 0, start: 0, index: 0 },
+  });
+  const drawEnd = (k: number) => {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, 256, 144);
+    if (logo && k > 0) {
+      ctx.globalAlpha = k;
+      const h = (200 * logo.height) / logo.width;
+      ctx.drawImage(logo, 28, 72 - h / 2, 200, h);
+      ctx.globalAlpha = 1;
+    }
+    tex.needsUpdate = true;
+  };
   const demo = (t: number): Drive => {
     const beat = (t * BPM) / 60;
     const sec = Math.floor(beat / SECTION);
@@ -979,6 +1048,8 @@ export function buildConcert(site: ConcertSite) {
       motion = 0;
       lastBeat = 0;
       wasPeak = false;
+      endT = -1;
+      blindHold = 0;
       for (const s of saved) {
         s.m.map = v ? screen ?? tex : s.map;
         if (!v) s.m.emissiveIntensity = s.ei;
@@ -996,6 +1067,10 @@ export function buildConcert(site: ConcertSite) {
     setScreen(t: THREE.Texture | null) {
       screen = t;
       if (on) for (const s of saved) s.m.map = screen ?? tex;
+    },
+    /** Aftermovien er over: blinderne toner ned, UKA-logoen på skjermene og salslyset på. */
+    end() {
+      if (on) endT = 0;
     },
     /** Pyro og CO2 nå. */
     fire(what: 'pyro' | 'co2' = 'pyro') {
@@ -1018,7 +1093,10 @@ export function buildConcert(site: ConcertSite) {
       if (!on) return;
       const dt = Math.min(0.1, Math.max(0, t - lastT));
       lastT = t;
-      const d = drive ?? demo(t);
+      if (drive) endT = -1;
+      else if (endT >= 0) endT += dt;
+      const ending = endT >= 0;
+      const d = drive ?? (ending ? still(t) : demo(t));
       current = d;
       // fra verden til teltets koordinater, for klippingen av strålene
       G.updateWorldMatrix(true, false);
@@ -1089,7 +1167,15 @@ export function buildConcert(site: ConcertSite) {
       current = { ...d, pyro: false }; // pyroknappen skal ikke bytte kameravinkel i cinematic
       const pyroGlow = updateJets(dt, t);
       laserMix += ((d.laser ? 1 : 0) - laserMix) * (1 - Math.exp(-dt * 14));
-      const lit = (1 - laserMix) * (1 - dark); // alt annet lys skrus av mens laserne går, og i blackout
+      // slutten: showlyset slukkes, blinderne toner ned, så kommer logoen og salslyset
+      const showK = ending ? 1 - THREE.MathUtils.smoothstep(endT, 0, 0.5) : 1;
+      const bt = d.blind ?? 0;
+      if (!ending) blindHold += (bt - blindHold) * (1 - Math.exp(-dt * (bt > blindHold + 0.5 ? 10 : 6)));
+      const blindEnd = ending ? blindHold * (1 - THREE.MathUtils.smoothstep(endT, 0, 0.6)) : blindHold;
+      const logoK = ending ? THREE.MathUtils.smoothstep(endT, 1.0, 2.2) : 0;
+      const house = ending ? THREE.MathUtils.smoothstep(endT, 1.5, 4.0) : 0;
+      for (const l of houseLights) l.intensity = HOUSE_I * house;
+      const lit = (1 - laserMix) * (1 - dark) * showK; // alt annet lys skrus av mens laserne går, og i blackout
       // blindere smeller på droppet og på 1-slaget annenhver takt i kraftige partier; de sveller opp mot droppet
       const bar = Math.floor(beat / 4);
       if (bar !== lastBar) {
@@ -1101,7 +1187,10 @@ export function buildConcert(site: ConcertSite) {
       blindHit *= Math.exp(-dt * 5);
       const swell = kind === 'build' ? THREE.MathUtils.smoothstep(prog, 0.72, 1) * 0.5 : 0;
       // fargene: ett skjema per del av låta; rolige partier glir mot dypt blått
-      const scheme = SCHEMES[(part ? part.index : Math.floor(sec / 2)) % SCHEMES.length];
+      const si = part ? part.index : Math.floor(sec / 2);
+      const warm = !!drive && !!part && si >= WARM_FROM;
+      const scheme =
+        part && si < START_PARTS ? COOL_SCHEMES[si % COOL_SCHEMES.length] : warm ? WARM_SCHEMES[si % WARM_SCHEMES.length] : SCHEMES[si % SCHEMES.length];
       colT.copy(scheme[0]);
       col2T.copy(scheme[1]);
       if (!part && d.tint) {
@@ -1112,20 +1201,20 @@ export function buildConcert(site: ConcertSite) {
           col2T.setHSL((hsl.h + 0.45) % 1, 0.85, 0.55);
         }
       }
-      colT.lerp(CALM_A, calm * 0.8);
-      col2T.lerp(CALM_B, calm * 0.8);
+      colT.lerp(warm ? CALM_WARM_A : CALM_A, calm * 0.8);
+      col2T.lerp(warm ? CALM_WARM_B : CALM_B, calm * 0.8);
       const cr = 1 - Math.exp(-dt * (hot > 0.5 ? 14 : 0.7 + 4 * (1 - calm)));
       col.lerp(colT, cr);
       col2.lerp(col2T, cr);
-      colW.copy(col).lerp(WHITE, 0.7);
       const sOn = Math.floor(beat * 4) % 2 === 0; // 1/8 på droppet, på selve slaget først
       const strobe8 = sOn ? 1.3 : 0;
       // publikum: står nesten stille i rolige partier, hopper i de kraftige
       crowdU.uBeat.value = beat * Math.PI * 2;
       crowdU.uAmp.value = (0.03 + 0.17 * (1 - calm) + 0.14 * hot) * (0.4 + 0.6 * d.level);
       crowdU.uSpill.value.copy(col).multiplyScalar((0.015 + 0.05 * kickA + (drop && strobe8 ? 0.12 : 0)) * lit);
-      crowdU.uSpill.value.add(FIRE_TMP.copy(BLIND).multiplyScalar(0.06 * Math.max(blindHit, swell) * lit));
-      const lv = laserMix; // laserne går alltid alene
+      crowdU.uSpill.value.add(FIRE_TMP.copy(BLIND).multiplyScalar(0.06 * Math.max(blindHit, swell) * lit + 0.12 * blindEnd));
+      crowdU.uSpill.value.add(FIRE_TMP.copy(HOUSE).multiplyScalar(0.09 * house));
+      const lv = laserMix * showK; // laserne går alltid alene
       if (lv > 0.01) crowdU.uSpill.value.add(FIRE_TMP.copy(LASER_COLS[0]).multiplyScalar(0.03 * lv * (0.5 + kick)));
       crowdU.uSpill.value.add(FIRE_TMP.copy(FIRE).multiplyScalar(0.09 * pyroGlow));
 
@@ -1141,7 +1230,7 @@ export function buildConcert(site: ConcertSite) {
         if (blend > 0) a.lerp(patterns[pn](h, m, bb), blend).normalize();
         h.dir.lerp(a, turn).normalize();
         h.beam.quaternion.setFromUnitVectors(Y, h.dir);
-        h.mat.uniforms.color.value.copy(drop ? colW : h.floor ? col2 : col);
+        h.mat.uniforms.color.value.copy(drop ? col : h.floor ? col2 : col);
         let v = (base * (h.floor ? 0.85 : 1) + 0.75 * kickA * (h.floor ? (h.i % 2 ? 1 : 0.4) : 1)) * lvl;
         v *= h.i % 2 ? 1 - 0.9 * calm : 1; // rolige partier: bare annenhver lampe
         v *= THREE.MathUtils.lerp(1, mask(h, beat, maskMode), 1 - calm) * bgate;
@@ -1157,7 +1246,20 @@ export function buildConcert(site: ConcertSite) {
           patterns[pB](f, m * 1.1 + (f.i % 2) * 0.5, a);
           let v = (0.1 + 0.3 * (1 - calm) + 0.35 * hot + 0.3 * build + 0.7 * kickA * (k % 2 ? 1 : 0.5)) * (1 - 0.97 * calm) * lvl;
           v *= THREE.MathUtils.lerp(1, mask(f, beat, (maskMode + 1) % 3), 1 - calm) * bgate;
-          putFix(bk, k, a, turn, drop ? WHITE : k % 2 ? col : colW, (drop ? strobe8 * 0.9 : v) * lit * 1.1 * grp.beams);
+          putFix(bk, k, a, turn, col, (drop ? strobe8 * 0.9 : v) * lit * 1.1 * grp.beams);
+        });
+      }
+      // M: raden mellom B og C går i samme mønster som B, annenhver frase helt i takt med B og ellers litt
+      // forskjøvet i tid (så bevegelsen ruller fra den ene raden til den andre)
+      {
+        const bk = midBank;
+        const pB = (pi + 2) % patterns.length;
+        const lag = phrase % 2 ? 0.7 : 0;
+        bk.fix.forEach((f, k) => {
+          patterns[pB](f, m * 1.1 - lag + (f.i % 2) * 0.5, a);
+          let v = (0.1 + 0.3 * (1 - calm) + 0.35 * hot + 0.3 * build + 0.7 * kickA * (k % 2 ? 0.5 : 1)) * (1 - 0.97 * calm) * lvl;
+          v *= THREE.MathUtils.lerp(1, mask(f, beat, (maskMode + 2) % 3), 1 - calm) * bgate;
+          putFix(bk, k, a, turn, k % 2 ? col2 : col, (drop ? (Math.floor(beat * 4) % 2 ? 0 : 1.1) : v) * lit * grp.mids);
         });
       }
       // C: spotter med bredere stråler; i rolige partier står noen få stille ut over publikum
@@ -1168,7 +1270,7 @@ export function buildConcert(site: ConcertSite) {
           patterns[pC](f, m * 0.8, a);
           let v = (0.1 + 0.25 * (1 - calm) + 0.2 * hot + 0.2 * build + 0.55 * kickA * (k % 2 ? 1 : 0.5)) * lvl;
           v = THREE.MathUtils.lerp(v, k % 3 === 1 ? 0.32 : 0, calm) * bgate; // rolig: hver tredje står stille
-          putFix(bk, k, a, turn * 0.8, drop ? colW : k % 2 ? col2 : col, (drop ? ((Math.floor(beat * 4) + k) % 2) * 1.1 : v) * lit * 0.9 * grp.spots);
+          putFix(bk, k, a, turn * 0.8, k % 2 ? col2 : col, (drop ? ((Math.floor(beat * 4) + k) % 2) * 1.1 : v) * lit * 0.9 * grp.spots);
         });
       }
       // W: wash rett ned på scenen: søyler av dypt blått i rolige partier, pulserer på slagene i kraftige
@@ -1180,7 +1282,7 @@ export function buildConcert(site: ConcertSite) {
           const alt = (Math.floor(beat) + k) % 2 ? 1 : 0.3;
           let v = calm * 0.55 + (1 - calm) * (0.2 + 0.25 * hot + 0.65 * kickA * alt);
           if (kind === 'build') v = (0.25 + 0.6 * build) * Math.max(0.1, 1 - Math.abs(((beat * (2 + 6 * build)) % 12) - k) * 0.45);
-          putFix(bk, k, a, 0.2, drop ? colW : calm > 0.5 || k % 2 ? col : col2, (drop ? strobe8 : v) * lit * 0.8 * grp.wash);
+          putFix(bk, k, a, 0.2, calm > 0.5 || k % 2 ? col : col2, (drop ? strobe8 : v) * lit * 0.8 * grp.wash);
         });
       }
       // P: par-lamper på artistene: varmt og jevnt i rolige partier, slår på 2 og 4 i kraftige
@@ -1196,7 +1298,7 @@ export function buildConcert(site: ConcertSite) {
         bk.fix.forEach((f, k) => {
           dirOf(d2r(66 + 14 * Math.sin(m * 0.5 + f.i * 0.9)), d2r(-f.side * (16 + 22 * Math.sin(m * 0.35 + f.i * 1.3))), true, a);
           const v = ((1 - calm) * 0.12 + 0.4 * hot + 0.3 * build + 0.6 * kickA * ((Math.floor(beat) + f.i) % 2 ? 1 : 0.4)) * (1 - calm) * bgate;
-          putFix(bk, k, a, turn, drop ? colW : col2, (drop ? strobe8 : v) * lit * grp.towers);
+          putFix(bk, k, a, turn, col2, (drop ? strobe8 : v) * lit * grp.towers);
         });
       }
       for (const bk of banks) {
@@ -1206,7 +1308,7 @@ export function buildConcert(site: ConcertSite) {
       }
 
       // ---------- blindere, strobe-lister og LED-bars ----------
-      for (const l of blinders) setLamp(l, BLIND, Math.max(blindHit, swell) * lit, 0.9);
+      for (const l of blinders) setLamp(l, BLIND, Math.max(Math.max(blindHit, swell) * lit, blindEnd), 0.9);
       let sv = 0;
       if (drop) sv = Math.floor(beat * 8) % 2 === 0 ? 1 : 0; // 1/16-deler på droppet
       else if (bdiv) sv = (beat * bdiv) % 1 < 0.3 ? 0.3 + 0.7 * build : 0; // oppbyggingen: tettere og tettere
@@ -1279,8 +1381,10 @@ export function buildConcert(site: ConcertSite) {
           else v = (0.15 + 1.1 * Math.max(0, 1 - Math.abs(((beat * (2 + 6 * build)) % ROW_LEN) - (ROW_LEN - 1 - f.k)) * 0.4)) * bgate;
           v *= gain;
           rc.copy(f.row % 2 && mode !== 0 ? col2 : col).multiplyScalar(v); // taket strober ikke på droppet
+          // salslyset etter konserten: ingen stråler, bare lampene som lyser (og lyset i teltet, houseLights)
+          rc.multiplyScalar(1 - house);
           rowBeams.setColorAt(i, rc);
-          rowLens.setColorAt(i, rc.multiplyScalar(2.5));
+          rowLens.setColorAt(i, rc.multiplyScalar(2.5).add(FIRE_TMP.copy(HOUSE).multiplyScalar(1.6 * house)));
           // strålene peker rett ned, eller vipper i en bølge mot scenen og tilbake
           const tilt = tiltWave ? 0.35 * Math.sin(beat * Math.PI * 0.5 - f.k * 0.3) : 0;
           re.set(Math.PI, 0, tilt);
@@ -1297,13 +1401,14 @@ export function buildConcert(site: ConcertSite) {
       for (const s of smoke) s.s.position.set(s.x + Math.sin(t * 0.2 + s.ph) * 0.8, s.y + Math.sin(t * 0.3 + s.ph) * 0.3, s.z + Math.cos(t * 0.15 + s.ph) * 1.2);
       // skjermene: ca. 30 bilder i sekundet, lysstyrke på slagene
       if (!screen && (t - last > 1 / 30 || drawn < 0)) {
-        drawVisual(beat, kick * (0.2 + 0.8 * (1 - calm)), col);
+        if (ending) drawEnd(logoK);
+        else drawVisual(beat, kick * (0.2 + 0.8 * (1 - calm)), col);
         last = t;
         drawn = 1;
       }
       const flash = drop && sOn ? 1.6 : 1;
       // video vises jevnt (bare litt puls); de tegnede visualsene pulserer på slagene
-      for (const s of saved) s.m.emissiveIntensity = screen ? 0.7 * (0.95 + 0.1 * kick) : 1.3 * (0.8 + 0.45 * kickA) * flash * (0.15 + 0.85 * lit);
+      for (const s of saved) s.m.emissiveIntensity = ending ? 1.2 : screen ? 0.7 * (0.95 + 0.1 * kick) : 1.3 * (0.8 + 0.45 * kickA) * flash * (0.15 + 0.85 * lit);
     },
   };
 }

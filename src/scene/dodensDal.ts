@@ -1,23 +1,23 @@
 import * as THREE from 'three';
 import { glow } from './glow';
 import { instBoxes, instCyl, type Box } from './nbInterior';
-import { ledImageMaterial } from './led';
+import { ledLogoMaterial } from './led';
 import { buildLineArrays } from './lineArray';
 import { buildConcert } from './concert';
-import visualUrl from '../assets/led-visual.png';
 
 /*
  * Dødens dal: UKAs store konserttelt i dalen ved Gløshaugen. Et eget sted, ikke ved Samfundet: det vises i
  * stedet for Samfundet når det velges i lokalvelgeren.
  *
  * Etter bildet: svart hallelt med saltak (80 m dypt, 40 m bredt, plass til 6400), lyse takflater med
- * mørke sperrer, aluminiumsstolper langs sidene og åpne porter med oppknytte forheng i gavlen. Foran teltet
- * ligger et svart dekke med rader av blå toaletter og grå urinaler, tre svarte pyramidetelt med røde
- * gjerder, byggegjerder med svart duk, en lysmast og en rød container; dalsidene er gress med trær.
+ * mørke sperrer, aluminiumsstolper langs sidene og åpne porter med oppknytte forheng i gavlen. Uteområdet
+ * foran teltet følger områdekartet for UKA-25: svart dekke inne i byggegjerder, bar, mat og førstehjelp
+ * langs venstre side, HC-WC og WC til høyre, merch på skrå, og en inngangstrakt med VIP-felt og porter.
+ * Sperregjerder går opp bakken til Høgskoleringen, og køen står langs veien. Dalsidene er gress med trær.
  * Innsiden (svart gulv, sølvfarget fagverk under svart tak)
  * synes gjennom portene. Scenen i bakenden er grunn, med en LED-vegg bak, rette sideskjermer midt på brede
  * svarte draperier og line arrays som henger fra taket mellom LED-veggen og sideskjermene (bilder fra
- * innsiden og av PA-en); skjermene viser visuals (led-visual.png).
+ * innsiden og av PA-en); skjermene viser UKA-logoen.
  *
  * Stedet bygges i egne koordinater (x langs teltet, fra porten i x = −40 til scenen i x = +40; z på tvers)
  * og legges ut der teltet faktisk står: midt på fotballbanen i dalbunnen (SITE.origin, se
@@ -27,7 +27,9 @@ import visualUrl from '../assets/led-visual.png';
  */
 
 /** UKA-skiltet i skråningen bak toalettene på høyre side (sett fra inngangen), vendt mot plassen. */
-const SIGN = { x: -58, z: 34, yaw: -2.75 }; // nederst i skråningen, ca. 2,7 m over banen
+// Et stykke opp i skråningen, ca. 5,5 m over banen, dreid langs kotene (målt i kartet: like høyt i
+// begge ender), så fundamentet ikke stikker ut som en kile i den ene enden.
+const SIGN = { x: -58, z: 40, yaw: 2.9 };
 
 export const SITE = {
   /** Fotballbanen i dalbunnen (verden x, z), dreiningen om loddaksen og bakkehøyden der (kote 35,1). */
@@ -125,9 +127,6 @@ export function buildDodensDal() {
     lamp: glow(new THREE.MeshStandardMaterial({ color: '#fff6e6', emissive: '#ffe9c4' }), 0.4, 2.2),
   };
 
-  // svart dekke foran teltet (dalen og dalsidene kommer fra kartet over omgivelsene)
-  box(M.cover, -72, -26, T.x0, 26, -0.05, 0.02);
-
   // ---------- teltet ----------
   const { x0, x1, z0, z1, eave, ridge } = T;
   box(M.pvc, x0, z0 - 0.15, x1, z0, 0, eave); // langveggene
@@ -216,40 +215,352 @@ export function buildDodensDal() {
     }
   }
 
-  // ---------- toaletter, urinaler, pyramidetelt, gjerder, mast ----------
-  const toilet = (x: number, z: number) => {
-    box(M.blue, x - 0.55, z - 0.55, x + 0.55, z + 0.55, 0, 2.2);
-    box(M.white, x - 0.6, z - 0.6, x + 0.6, z + 0.6, 2.2, 2.32);
-  };
-  for (let z = -22; z <= 2; z += 1.2) toilet(-69.5, z); // langs fronten
-  for (let x = -66; x <= -50; x += 1.2) {
-    toilet(x, -16.6);
-    toilet(x, -15.4);
-    toilet(x, 15.4);
-    toilet(x, 16.6);
-  }
-  for (let x = -64; x <= -52; x += 2) {
-    cyl(M.grey, x, -11.5, 0.6, 0, 1.9);
-    cyl(M.grey, x, 11.5, 0.6, 0, 1.9);
-  }
-  for (const z of [10, 15.5, 21]) {
-    const pyr = new THREE.Mesh(new THREE.ConeGeometry(3.6, 4.6, 4, 1), M.pvc);
-    pyr.rotation.y = Math.PI / 4;
-    pyr.position.set(-67, 2.3 + 1.6, z);
-    pyr.castShadow = true;
-    G.add(pyr);
-    box(M.pvc, -69.4, z - 2.4, -64.6, z + 2.4, 0, 1.6);
-  }
-  box(M.red, -63.9, 7.2, -63.7, 23.8, 0, 1.2); // røde gjerdeduker
-  // byggegjerder med svart duk rundt plassen (åpning der gangveien kommer inn)
-  box(M.fence, -72.1, -26, -71.9, -9, 0, 2.0);
-  box(M.fence, -72.1, -7, -71.9, 26, 0, 2.0);
-  box(M.fence, -72, -26.1, T.x0, -25.9, 0, 2.0);
-  box(M.fence, -72, 25.9, T.x0, 26.1, 0, 2.0);
-  for (let z = -26; z <= 26; z += 3.5) box(M.alu, -72.15, z - 0.03, -71.85, z + 0.03, 0, 2.05);
-  for (let x = -72; x <= T.x0; x += 3.5) {
-    box(M.alu, x - 0.03, -26.15, x + 0.03, -25.85, 0, 2.05);
-    box(M.alu, x - 0.03, 25.85, x + 0.03, 26.15, 0, 2.05);
+  // ---------- uteområdet foran teltet, etter områdekartet for UKA-25 ----------
+  // Kartet er skjematisk; målene er tatt fra det med teltets bredde (40 m) som målestokk. Sett fra
+  // inngangen: bar, mat og førstehjelp langs venstre gjerde, HC-WC og WC til høyre, merch på skrå ved det
+  // skrå gjerdet, og inngangstrakten nede til venstre med eget VIP-felt. Fra portene går sperregjerder opp
+  // bakken til Høgskoleringen, og køen står langs veien på den andre siden.
+  const ground: { obj: THREE.Object3D; sink: number }[] = []; // settes på kartets bakke (placeOnGround)
+  {
+    const PL = {
+      front: -78, // gjerdet mot inngangen
+      gate: -92, // portene ytterst i trakten
+      zl: -20.3, // venstre og høyre gjerde, i flukt med teltets langvegger
+      zr: 20.3,
+      vipOut: -18.3, // VIP-feltet: mellom vipOut og vip
+      vip: -12.8,
+      gen: 1.3, // vanlig inngang: mellom vip og gen
+      diag: [-58, 13.6] as const, // det skrå gjerdet: fra (−58, zr) til (front, 13,6)
+    };
+    // Høgskoleringen (midtlinjen, målt i kartet over omgivelsene), [x, z] i teltets koordinater
+    const ROAD: [number, number][] = [
+      [-129, -40],
+      [-128.8, -30],
+      [-128.3, -20],
+      [-127.3, -10],
+      [-125, 0],
+      [-120, 10],
+      [-112.3, 20],
+      [-104, 30],
+    ];
+    const roadX = (z: number) => {
+      for (let i = 0; i + 1 < ROAD.length; i++) {
+        const [xa, za] = ROAD[i];
+        const [xb, zb] = ROAD[i + 1];
+        if (z >= za && z <= zb) return xa + ((xb - xa) * (z - za)) / (zb - za);
+      }
+      return ROAD[0][0];
+    };
+
+    // svart dekke over plassen og inngangstrakten
+    {
+      const pts: [number, number][] = [
+        [x0, PL.zl],
+        [PL.front, PL.zl],
+        [PL.front, PL.vipOut],
+        [PL.gate, PL.vipOut],
+        [PL.gate, PL.gen],
+        [PL.front, PL.gen],
+        [PL.front, PL.diag[1]],
+        [PL.diag[0], PL.zr],
+        [x0, PL.zr],
+      ];
+      const geo = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))));
+      geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, M.cover);
+      m.position.y = 0.02;
+      m.receiveShadow = true;
+      G.add(m);
+    }
+
+    // byggegjerder med svart duk rundt plassen og trakten
+    const fenceRun = (pts: [number, number][], h = 2.0) => {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [ax, az] = pts[i];
+        const [bx, bz] = pts[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.05), M.fence);
+        m.position.set((ax + bx) / 2, h / 2, (az + bz) / 2);
+        m.rotation.y = Math.atan2(-(bz - az), bx - ax);
+        G.add(m);
+        const n = Math.max(1, Math.round(len / 3.5));
+        for (let k = i === 0 ? 0 : 1; k <= n; k++) cyl(M.alu, ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, 0.035, 0, h + 0.05);
+      }
+    };
+    fenceRun([
+      [x0 - 0.5, PL.zl],
+      [PL.front, PL.zl],
+      [PL.front, PL.vipOut],
+      [PL.gate, PL.vipOut],
+    ]);
+    fenceRun([
+      [x0 - 0.5, PL.zr],
+      [PL.diag[0], PL.zr],
+      [PL.front, PL.diag[1]],
+      [PL.front, PL.gen],
+      [PL.gate, PL.gen],
+    ]);
+    fenceRun([
+      [-76, PL.vip],
+      [PL.gate, PL.vip],
+    ]); // skillet mot VIP-feltet
+
+    // skilt i kartets stil: oransje med tykk mørk ramme og mørk tekst, eventuelt med kors eller rullestol
+    const signMat = (text: string, w: number, h: number, icon: '' | 'kors' | 'rullestol' = '') => {
+      const W = 1024;
+      const H = Math.round((W * h) / w);
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#f2a541';
+      g.fillRect(0, 0, W, H);
+      const b = Math.max(12, H * 0.09);
+      g.strokeStyle = g.fillStyle = '#1d1d20';
+      g.lineWidth = b;
+      g.strokeRect(b / 2, b / 2, W - b, H - b);
+      let fs = H * 0.56;
+      const font = () => `800 ${Math.round(fs)}px "Helvetica Neue", Arial, sans-serif`;
+      g.font = font();
+      const iw = icon ? H * 0.5 : 0; // ikonets bredde
+      const gap = icon ? H * 0.15 : 0;
+      const maxW = W - 3 * b - iw - gap;
+      if (g.measureText(text).width > maxW) {
+        fs *= maxW / g.measureText(text).width;
+        g.font = font();
+      }
+      const tw = g.measureText(text).width;
+      const left = W / 2 - (tw + iw + gap) / 2;
+      const textX = icon === 'rullestol' ? left + iw + gap : left;
+      const iconX = icon === 'rullestol' ? left : left + tw + gap; // ikonets venstre kant
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillText(text, textX, H / 2 + fs * 0.05);
+      const cx = iconX + iw / 2;
+      const cy = H / 2;
+      const a = iw / 2;
+      if (icon === 'kors') {
+        const t = a * 0.36;
+        g.fillRect(cx - a, cy - t, 2 * a, 2 * t);
+        g.fillRect(cx - t, cy - a, 2 * t, 2 * a);
+      } else if (icon === 'rullestol') {
+        g.lineWidth = a * 0.2;
+        g.lineCap = g.lineJoin = 'round';
+        g.beginPath();
+        g.arc(cx - a * 0.05, cy - a * 0.82, a * 0.15, 0, Math.PI * 2);
+        g.fill();
+        g.beginPath();
+        g.moveTo(cx - a * 0.2, cy - a * 0.55);
+        g.lineTo(cx - a * 0.2, cy + a * 0.05);
+        g.lineTo(cx + a * 0.45, cy + a * 0.05);
+        g.lineTo(cx + a * 0.75, cy + a * 0.7);
+        g.moveTo(cx - a * 0.2, cy - a * 0.3);
+        g.lineTo(cx + a * 0.3, cy - a * 0.3);
+        g.stroke();
+        g.beginPath();
+        g.arc(cx - a * 0.15, cy + a * 0.35, a * 0.55, -0.35 * Math.PI, 0.95 * Math.PI);
+        g.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return glow(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: '#ffffff', emissiveMap: tex }), 0.06, 0.55);
+    };
+    /** Skilt med tekst på begge sider, sentrert i (0, y, 0) og vendt mot ±z. */
+    const board = (parent: THREE.Object3D, text: string, w: number, h: number, y: number, icon: '' | 'kors' | 'rullestol' = '', both = true) => {
+      const mat = signMat(text, w, h, icon);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.08), M.pvc);
+      back.position.y = y;
+      back.castShadow = true;
+      parent.add(back);
+      for (const s of both ? [1, -1] : [1]) {
+        const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        p.position.set(0, y, s * 0.045);
+        if (s < 0) p.rotation.y = Math.PI;
+        parent.add(p);
+      }
+    };
+    /** Frittstående skilt på to stolper, vendt mot +z før `yaw`. */
+    const postSign = (x: number, z: number, yaw: number, text: string, w: number, icon: '' | 'kors' | 'rullestol' = '') => {
+      const S = new THREE.Group();
+      for (const s of [-1, 1]) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.4, 8), M.alu);
+        p.position.set(s * (w / 2 - 0.15), 1.7, 0);
+        S.add(p);
+      }
+      board(S, text, w, 0.8, 2.95, icon);
+      S.position.set(x, 0, z);
+      S.rotation.y = yaw;
+      G.add(S);
+      return S;
+    };
+
+    // boder med disk mot plassen: bredde langs lokal x, fronten mot +z, skilt på taket over disken
+    const boothMat = new THREE.MeshStandardMaterial({ color: '#2a2b30', roughness: 0.8 });
+    const wood = new THREE.MeshStandardMaterial({ color: '#7a5434', roughness: 0.6 });
+    const booth = (x: number, z: number, yaw: number, w: number, d: number, label: string, icon: '' | 'kors' = '') => {
+      const B = new THREE.Group();
+      const h = 3.0;
+      const add = (sx: number, sy: number, sz: number, mat: THREE.Material, px: number, py: number, pz: number) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+        m.position.set(px, py, pz);
+        m.castShadow = m.receiveShadow = true;
+        B.add(m);
+      };
+      add(w, h, 0.1, boothMat, 0, h / 2, -d / 2 + 0.05); // bakvegg
+      for (const s of [-1, 1]) add(0.1, h, d, boothMat, s * (w / 2 - 0.05), h / 2, 0); // sidevegger
+      add(w + 0.3, 0.12, d + 0.5, boothMat, 0, h + 0.06, 0.15); // tak med utstikk over disken
+      add(w - 0.2, 0.6, 0.1, boothMat, 0, h - 0.3, d / 2 - 0.05); // overkarm
+      add(w - 0.2, 1.05, 0.5, boothMat, 0, 0.525, d / 2 - 0.3); // disk
+      add(w - 0.1, 0.05, 0.62, wood, 0, 1.075, d / 2 - 0.27);
+      add(w - 0.4, 1.7, 0.45, wood, 0, 0.85, -d / 2 + 0.35); // hyller bak
+      add(w - 0.4, 0.05, 0.08, M.lamp, 0, h - 0.63, d / 2 - 0.2); // lys over disken
+      const S = new THREE.Group();
+      board(S, label, Math.min(w - 0.4, 7), 0.95, 0, icon, false);
+      S.position.set(0, h + 0.62, d / 2 - 0.1);
+      B.add(S);
+      B.position.set(x, 0, z);
+      B.rotation.y = yaw;
+      G.add(B);
+    };
+    // langs venstre gjerde: bar, mat og førstehjelp (fronten mot plassen, +z)
+    booth(-47.45, -17.6, 0, 7.7, 4.6, 'BAR');
+    booth(-56.2, -17.6, 0, 7.6, 4.6, 'MAT');
+    booth(-66.8, -17.6, 0, 11.4, 4.6, 'FØRSTEHJELP', 'kors');
+    // merch på skrå, med fronten mot midten av plassen
+    booth(-66.5, 8.6, Math.atan2(115, -85), 8, 4.4, 'MERCH');
+
+    // HC-WC nærmest teltet og WC under, med dørene ut mot gangene
+    const door = new THREE.MeshStandardMaterial({ color: '#1d5596', roughness: 0.5 });
+    const toilet = (x: number, z: number, s: number, face: 1 | -1) => {
+      const h = s > 1.5 ? 2.35 : 2.2;
+      box(M.blue, x - s / 2, z - s / 2, x + s / 2, z + s / 2, 0, h);
+      box(M.white, x - s / 2 - 0.05, z - s / 2 - 0.05, x + s / 2 + 0.05, z + s / 2 + 0.05, h, h + 0.12);
+      const fx = x + (face * s) / 2;
+      box(door, fx - 0.02, z - s * 0.3, fx + 0.02, z + s * 0.3, 0.06, 1.98);
+    };
+    for (let i = 0; i < 4; i++) toilet(-46.9, 10.7 + i * 2.05, 1.9, -1);
+    for (let i = 0; i < 9; i++) {
+      toilet(-52.75, 7.4 + i * 1.2, 1.1, 1);
+      toilet(-53.9, 7.4 + i * 1.2, 1.1, -1);
+    }
+    postSign(-46.9, 9.3, Math.PI, 'WC', 2.4, 'rullestol');
+    postSign(-53.3, 6.3, Math.PI, 'WC', 2.0);
+
+    // portene ytterst i trakten: fagverksportal med banner over VIP-feltet og den vanlige inngangen
+    {
+      const gx = PL.gate;
+      const top = 5.4;
+      const zA = PL.vipOut - 0.25;
+      const zB = PL.gen + 0.25;
+      for (const z of [zA, PL.vip, zB]) box(M.alu, gx - 0.22, z - 0.22, gx + 0.22, z + 0.22, 0, top);
+      box(M.alu, gx - 0.3, zA - 0.3, gx + 0.3, zB + 0.3, top - 0.5, top);
+      for (const [za, zb, text] of [
+        [PL.vipOut, PL.vip, 'INNGANG VIP'],
+        [PL.vip, PL.gen, 'INNGANG'],
+      ] as const) {
+        const S = new THREE.Group();
+        board(S, text, zb - za - 0.7, 1.05, 0);
+        S.position.set(gx, top - 1.15, (za + zb) / 2);
+        S.rotation.y = -Math.PI / 2; // forsiden ut mot veien (−x), baksiden mot plassen
+        G.add(S);
+      }
+      // billettskannere midt i hvert løp
+      for (const z of [(PL.vipOut + PL.vip) / 2, -11.05, -7.55, -4.05, -0.55]) {
+        box(M.pvc, gx + 1.6, z - 0.2, gx + 2.0, z + 0.2, 0, 1.1);
+        box(M.lamp, gx + 1.62, z - 0.16, gx + 1.98, z + 0.16, 1.1, 1.14);
+      }
+    }
+
+    // sperregjerder (kugjerder): løpene innenfor portene, løpene opp til veien og køen langs Høgskoleringen
+    const bars: { x: number; z: number; yaw: number; len: number; y: number; onGround: boolean }[] = [];
+    const barrierRun = (pts: [number, number][], onGround: boolean) => {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [ax, az] = pts[i];
+        const [bx, bz] = pts[i + 1];
+        const len = Math.hypot(bx - ax, bz - az);
+        const n = Math.max(1, Math.round(len / 2.3));
+        for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) / n;
+          bars.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, yaw: Math.atan2(-(bz - az), bx - ax), len: len / n, y: 0, onGround });
+        }
+      }
+    };
+    for (const z of [-9.3, -5.8, -2.3]) barrierRun([[PL.gate, z], [PL.gate + 4, z]], false);
+    for (const z of [PL.vipOut, PL.vip, PL.gen]) barrierRun([[PL.gate - 0.4, z], [roadX(z) + 9, z]], true);
+    // køen: to rader på den andre siden av veien, med åpning i enden mot inngangen
+    {
+      const side = (off: number) => {
+        const pts: [number, number][] = [];
+        for (let i = 0; i < ROAD.length; i++) {
+          const [x, z] = ROAD[i];
+          if (z < -12 || z > 30) continue;
+          const [xa, za] = ROAD[Math.max(0, i - 1)];
+          const [xb, zb] = ROAD[Math.min(ROAD.length - 1, i + 1)];
+          const l = Math.hypot(xb - xa, zb - za);
+          const nx = -(zb - za) / l; // normalen bort fra teltet (−x)
+          const nz = (xb - xa) / l;
+          pts.push([x + nx * off, z + nz * off]);
+        }
+        return pts;
+      };
+      const inner = side(8);
+      const outer = side(11);
+      barrierRun(inner, true);
+      barrierRun(outer, true);
+      barrierRun([inner[inner.length - 1], outer[outer.length - 1]], true); // stengt i den bortre enden
+      const [qx, qz] = inner[0];
+      ground.push({ obj: postSign(qx - 1.5, qz - 1.2, Math.PI / 2 + 0.25, 'KØ', 1.6), sink: 0.15 });
+    }
+    // kugjerde: galvanisert ramme med tette spiler (alfa)
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const g2 = c.getContext('2d')!;
+    g2.strokeStyle = '#ffffff';
+    g2.lineWidth = 7;
+    g2.strokeRect(6, 8, 244, 104);
+    g2.lineWidth = 3;
+    for (let x = 22; x < 244; x += 14) {
+      g2.beginPath();
+      g2.moveTo(x, 10);
+      g2.lineTo(x, 110);
+      g2.stroke();
+    }
+    g2.lineWidth = 5;
+    g2.beginPath();
+    g2.moveTo(20, 112);
+    g2.lineTo(8, 128);
+    g2.moveTo(236, 112);
+    g2.lineTo(248, 128); // føtter
+    g2.stroke();
+    const btex = new THREE.CanvasTexture(c);
+    const bmat = new THREE.MeshStandardMaterial({ color: '#c3c8cd', map: btex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.4, metalness: 0.6 });
+    const bgeo = new THREE.PlaneGeometry(1, 1.2);
+    bgeo.translate(0, 0.6, 0);
+    const barrierMesh = new THREE.InstancedMesh(bgeo, bmat, bars.length);
+    barrierMesh.castShadow = true;
+    const setBars = () => {
+      const m4 = new THREE.Matrix4();
+      const q = new THREE.Quaternion();
+      const up = new THREE.Vector3(0, 1, 0);
+      bars.forEach((b, i) => barrierMesh.setMatrixAt(i, m4.compose(new THREE.Vector3(b.x, b.y, b.z), q.setFromAxisAngle(up, b.yaw), new THREE.Vector3(b.len, 1, 1))));
+      barrierMesh.instanceMatrix.needsUpdate = true;
+      barrierMesh.computeBoundingSphere();
+    };
+    setBars();
+    G.add(barrierMesh);
+    barrierMesh.userData.place = (heightAt: (x: number, z: number) => number | null) => {
+      const w = new THREE.Vector3();
+      for (const b of bars) {
+        if (!b.onGround) continue;
+        dalToWorld(b.x, 0, b.z, w);
+        const h = heightAt(w.x, w.z);
+        if (h !== null) b.y = h - (SITE.ground + LIFT) - 0.05;
+      }
+      setBars();
+    };
+    ground.push({ obj: barrierMesh, sink: 0 });
   }
   // lysmast og rød container
   cyl(M.alu, -46, 28, 0.18, 0, 18);
@@ -262,7 +573,7 @@ export function buildDodensDal() {
   // bunn, K med skrå armer som møtes i en spiss, og Λ. Tykke, frittstående bokstaver på et lavt fundament.
   {
     const H = 3.4; // bokstavhøyde (m)
-    const DEPTH = 1.2;
+    const DEPTH = 0.7;
     const s = H / 561;
     const P = (x: number, y: number) => new THREE.Vector2((x - 1000) * s, (561 - y) * s);
     const arc = (cx: number, cy: number, r: number, a0: number, a1: number, n = 24) =>
@@ -289,19 +600,22 @@ export function buildDodensDal() {
     }
     // lavt, mørkt fundament under bokstavene, og lyskastere i bakken foran
     const W = 2000 * s;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(W + 0.8, 4, DEPTH + 0.8), M.cover);
-    base.position.set(0, -1.55, 0); // går dypt ned i skråningen, så det ikke svever på nedsiden
+    const base = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 4, DEPTH + 0.4), M.cover);
+    base.position.set(0, -1.6, 0); // går dypt ned i skråningen, så det ikke svever på nedsiden
     sign.add(base);
-    for (let x = -W / 2 + 0.8; x <= W / 2 - 0.5; x += 2.2) {
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.25, 0.3), M.lamp);
-      lamp.position.set(x, 0.15, DEPTH / 2 + 1.6);
-      lamp.rotation.x = -0.5;
-      sign.add(lamp);
-    }
     sign.position.set(SIGN.x, 0, SIGN.z); // høyden settes fra kartet (placeOnGround)
     signRef = sign;
     sign.rotation.y = SIGN.yaw; // mot plassen og inngangen
     G.add(sign);
+    // lyskasterne står i bakken nedenfor skiltet, hver på sin egen høyde (skråningen faller bort foran det)
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let x = -W / 2 + 0.8; x <= W / 2 - 0.5; x += 2.2) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.25, 0.3), M.lamp);
+      lamp.position.copy(new THREE.Vector3(x, 0, DEPTH / 2 + 1.4).applyAxisAngle(up, SIGN.yaw).add(sign.position));
+      lamp.rotation.set(-0.6, SIGN.yaw, 0, 'YXZ'); // vippet opp mot bokstavene
+      G.add(lamp);
+      ground.push({ obj: lamp, sink: -0.1 });
+    }
   }
 
   // ---------- lys utenfor teltet (om kvelden) ----------
@@ -309,15 +623,25 @@ export function buildDodensDal() {
     // lysslynger (festoon) over plassen foran teltet, mellom master
     const bulbs: [number, number, number, number, number][] = [];
     const wire = new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.6 });
-    const masts = [-46, -56, -66].flatMap((x) => [[x, -24], [x, 24]] as [number, number][]);
-    for (const [mx, mz] of masts) cyl(M.alu, mx, mz, 0.08, 0, 6.5);
+    // mastene står langs gjerdene, i mellomrommene mellom bodene og WC-ene
+    const L: [number, number][] = [
+      [-42.2, -19.7],
+      [-51.85, -19.7],
+      [-60.55, -19.7],
+    ];
+    const R: [number, number][] = [
+      [-42.2, 19.7],
+      [-50.3, 19.7],
+      [-60.5, 18.9],
+    ];
+    for (const [mx, mz] of [...L, ...R]) cyl(M.alu, mx, mz, 0.08, 0, 6.5);
     const strings: [[number, number], [number, number]][] = [
-      [[-46, -24], [-56, 24]],
-      [[-56, -24], [-46, 24]],
-      [[-56, -24], [-66, 24]],
-      [[-66, -24], [-56, 24]],
-      [[-46, -24], [-46, 24]],
-      [[-66, -24], [-66, 24]],
+      [L[0], R[1]],
+      [L[1], R[0]],
+      [L[1], R[2]],
+      [L[2], R[1]],
+      [L[0], R[0]],
+      [L[2], R[2]],
     ];
     for (const [[ax, az], [bx, bz]] of strings) {
       const pts: THREE.Vector3[] = [];
@@ -403,7 +727,7 @@ export function buildDodensDal() {
   for (const [m, l] of ic) I.add(instCyl(l, m, 16));
   const leds: THREE.MeshStandardMaterial[] = [];
   const led = () => {
-    const m = ledImageMaterial(visualUrl, 128, 72, 1.0, 1.3);
+    const m = ledLogoMaterial(128, 72, 1.0, 1.3);
     leds.push(m);
     return m;
   };
@@ -482,6 +806,10 @@ export function buildDodensDal() {
       if (h !== null) o.position.y = h - (SITE.ground + LIFT) - sink;
     };
     if (signRef) put(signRef, 0.1);
+    for (const { obj, sink } of ground) {
+      if (obj.userData.place) obj.userData.place(heightAt);
+      else put(obj, sink);
+    }
   };
   return { group: G, interior: I, concert, placeOnGround };
 }

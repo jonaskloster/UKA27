@@ -13,6 +13,8 @@ const tmpLocal = new THREE.Vector3();
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildStreets } from './scene/streets';
 import { Aftermovie } from './scene/aftermovie';
+import { prepareMapRoads, texturePlate } from './scene/kartVeier';
+import { buildParkTrees } from './scene/parkTraer';
 import { createCinematic } from './scene/cinematic';
 import { createTour } from './scene/tour';
 import { buildSigns } from './scene/signs';
@@ -63,9 +65,26 @@ scene.add(dal.group);
 // Omgivelser: kartet over byen rundt Samfundet og Dødens dal, allerede i prosjektets koordinater
 // (docs/omgivelser.md). Lastes i bakgrunnen; UKA-skiltet i Dødens dal settes på kartets bakke.
 let surroundings: THREE.Object3D | null = null;
+// lasteskjermen (index.html): fremdriften følger kartfila, og skjermen tones ut når kartet er lagt inn
+const loader = document.getElementById('laster');
+const setLoading = (frac: number, text?: string) => {
+  const bar = loader?.querySelector<HTMLElement>('.laster-linje i');
+  if (bar) bar.style.width = `${Math.round(4 + 96 * Math.min(1, frac))}%`;
+  const label = loader?.querySelector('.laster-tekst');
+  if (label && text) label.textContent = text;
+};
+const hideLoading = () => {
+  if (!loader || loader.classList.contains('ferdig')) return;
+  loader.classList.add('ferdig');
+  setTimeout(() => loader.remove(), 700);
+};
+setLoading(0, 'Laster kartet over byen …');
 new GLTFLoader()
-  .loadAsync('/kontekst/omgivelser.glb')
+  .loadAsync('/kontekst/omgivelser.glb', (e) => {
+    if (e.total) setLoading(0.9 * (e.loaded / e.total));
+  })
   .then((gltf) => {
+    setLoading(0.92, 'Planter trær …');
     const ground: THREE.Mesh[] = [];
     gltf.scene.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -76,6 +95,9 @@ new GLTFLoader()
       if (isGround) ground.push(m);
     });
     gltf.scene.name = 'kart-omgivelser';
+    prepareMapRoads(gltf.scene); // kartets veier: fram i dybden, ingen skygge, borte der prosjektet har egne gater
+    // prosjektets terreng rundt Samfundet får kartets tekstur (ellers en flat, grå plate)
+    texturePlate(exterior.group.getObjectByName('terreng'), gltf.scene, gltf.asset.extras?.utsnitt);
     scene.add(gltf.scene);
     gltf.scene.updateMatrixWorld(true);
     surroundings = gltf.scene;
@@ -87,14 +109,22 @@ new GLTFLoader()
     };
     dal.placeOnGround(mapHeight);
     addSamfundetsBygg(gltf.scene, mapHeight); // Trafon i Høgskoleparken (trafon.ts)
+    gltf.scene.add(buildParkTrees(mapHeight)); // trærne i Elgeseterparken og Høgskoleparken (parkTraer.ts)
     // gatene: prosjektets terreng i hullet (x −64…64, z −44…84), kartets bakke utenfor
     const inHole = (x: number, z: number) => x > -63.5 && x < 63.5 && z > -43.5 && z < 83.5;
     addStreets((x, z) => (inHole(x, z) ? terrainHeight(x, z) : mapHeight(x, z) ?? terrainHeight(x, z)));
     applyVisibility();
+    // kompiler shaderne før skjermen forsvinner, så første bilde ikke hakker
+    setLoading(0.97, 'Gjør klar …');
+    return renderer.compileAsync(scene, camera).catch(() => {});
   })
   .catch(() => {
     /* uten kartet vises bare Samfundet og teltet, og gatene på prosjektets eget terreng */
     addStreets(terrainHeight);
+  })
+  .finally(() => {
+    setLoading(1);
+    requestAnimationFrame(() => requestAnimationFrame(hideLoading));
   });
 function addStreets(h: (x: number, z: number) => number) {
   const streets = buildStreets(h);
@@ -405,41 +435,30 @@ let moviePyro = false;
 movie.video.addEventListener('ended', () => {
   movieOn = false;
   dal.concert.setScreen(null);
-  ui.setMovie('paused');
+  dal.concert.end(); // blinderne toner ned, UKA-logoen på skjermene og salslyset på
 });
 async function startMovie() {
   if (!movie.loaded) {
-    // public/aftermovie.mp4 lastes av seg selv hvis den finnes; ellers velges fila
+    // public/aftermovie.mp4 lastes av seg selv hvis den finnes (en videofil kan også dras inn i vinduet)
     const url = '/aftermovie.mp4';
     const ok = await fetch(url, { method: 'HEAD' })
       .then((r) => r.ok && (r.headers.get('content-type') ?? '').startsWith('video'))
       .catch(() => false);
-    if (!ok) {
-      ui.pickMovie();
-      return;
-    }
-    movie.load(url);
+    if (ok) movie.load(url);
   }
   setConcert(true);
-  if (!concertOn) return;
+  if (!concertOn || !movie.loaded) return; // uten video går konserten likevel
   movieOn = true;
   dal.concert.setScreen(movie.texture);
-  if (movie.video.ended) movie.video.currentTime = 0;
+  movie.video.currentTime = 0;
   await movie.play().catch(() => {});
-  ui.setMovie(movie.playing ? 'playing' : 'paused');
-}
-function toggleMovie() {
-  if (movieOn && movie.playing) {
-    movie.pause();
-    ui.setMovie('paused');
-  } else void startMovie();
 }
 function stopMovie() {
   movie.pause();
+  movie.stopCrowd();
   movieOn = false;
   videoTimer = false;
   dal.concert.setScreen(null);
-  ui.setMovie(movie.loaded ? 'paused' : 'none');
 }
 
 // --- Omvisning: UKA-logo, FPV forbi Trafon og Samfundet, drone til Dødens dal og inn i teltet på droppet (se tour.ts) ---
@@ -478,7 +497,6 @@ async function startTour() {
   movieOn = true;
   dal.concert.setScreen(movie.texture);
   await movie.play().catch(() => {});
-  ui.setMovie(movie.playing ? 'playing' : 'paused');
 }
 function stopTour() {
   if (!tourOn) return;
@@ -904,9 +922,9 @@ const ui = createUI({
   onPlace: (p) => goPlace(p),
   dalViews: CONCERT_VIEWS.map((v) => v.name),
   onVenueBack: () => goOutStation(0),
-  onConcert: (on) => setConcert(on),
+  // «Start konsert» starter aftermovien fra begynnelsen (konserten går uten video hvis fila mangler)
+  onConcert: (on) => (on ? void startMovie() : setConcert(false)),
   onConcertView: (i) => concertView(i),
-  onMovie: () => toggleMovie(),
   onMovieFile: (f) => {
     if (place !== 'dodensdal') return;
     movie.load(f);
@@ -1169,7 +1187,6 @@ renderer.setAnimationLoop(() => {
   const hold = concertOn && movieOn && movie.pyroHold;
   if (hold !== moviePyro) {
     dal.concert.pyroHold((moviePyro = hold));
-    if (!hold && movie.playing) dal.concert.fire('pyro'); // avslutter med at alle flammene spytter
   }
   if (concertOn && movieOn && movie.pyroShot) dal.concert.fire('pyro'); // alle fyrer på tidene i «pyro_alle»
   const cd = dal.concert.drive;
@@ -1190,9 +1207,17 @@ renderer.setAnimationLoop(() => {
   }
   if (cineOn && cd) cine.update(cd, clock.elapsedTime, camera, controls.target);
   ui.setCineFrame(cineOn || tourOn, cineOn && cine.heli, clock.elapsedTime + 21 * 3600);
+  ui.setShot(cineOn ? `${cine.number} · ${cine.name}` : null);
   ui.setVideoTime(videoTimer && movieOn ? movie.video.currentTime : null);
+  // credit for videoen: i starten (etter droppet inne i teltet under omvisningen) og mot slutten
+  {
+    const t = movie.video.currentTime;
+    const t0 = tourOn ? 27 : 1.5;
+    const d = movie.video.duration || 0;
+    ui.setCredit(movieOn && movie.playing && ((t > t0 && t < t0 + 8) || (d > 20 && t > d - 9 && t < d - 0.5)));
+  }
   // lyden fra aftermovien: klar inne i teltet, dempet og svakere utenfor
-  if (movieOn) {
+  if (movieOn || movie.crowdOn) {
     const lp = worldToDal(camera.position, tmpLocal);
     const t = SITE.tent;
     const inside = lp.x > t.x0 && lp.x < t.x1 && lp.z > t.z0 && lp.z < t.z1 && lp.y < t.ridge;

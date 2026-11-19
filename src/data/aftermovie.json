@@ -7,10 +7,12 @@
   ],
   "pyro_kilde": "Pyroen holdes inne (annenhver flammekaster, som når pyroknappen holdes inne) fra droppet og så mange sekunder, og avsluttes med at alle fyrer samtidig: [start (s), sekunder].",
   "pyro": [
-    [55.1, 5]
+    [55.1, 8]
   ],
   "pyro_alle_kilde": "Alle flammekasterne fyrer ett skudd samtidig på disse tidene (s, videoens tid som timeren viser).",
-  "pyro_alle": [70.7],
+  "pyro_alle": [65.0, 70.7],
+  "blindere_kilde": "Blinderne står på for fullt og lyser opp publikum fra denne tiden (s) til videoen er over. Så toner de ned, UKA-logoen kommer på skjermene og salslyset skrus på for å markere at konserten er over.",
+  "blindere_fra": 169.0,
   "deler_kilde": "Delene i låta, lest av lydsporet (energi i bass, mellomtone og diskant per kvart sekund, ca. 130 BPM, fraser på 16 slag): [start (s), type, energi ved start, energi ved slutt]. Typene: calm (rolig), groove (jevnt driv), build (oppbygging mot et dropp), blackout (stillheten rett før droppet), peak (droppet og partiet etter), break (bassen faller ut etter et kraftig parti). Starttidene trekkes til nærmeste slag. Det første droppet (25,59) er der dronen i omvisningen flyr inn i teltet. Siste rad er slutten.",
   "deler": [
     [0.0, "groove", 0.42],

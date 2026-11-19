@@ -6,7 +6,7 @@ import { COLORS, SPOT_LABEL } from '../data/palette';
  * resten av panelet handler om det stedet:
  *  - Samfundet: utsiden eller inne i Storsalen, lokalene, kameravinkler, og snitt gjennom bygget under
  *    «Avansert».
- *  - Dødens dal: fakta om teltet, konserten (start/stopp, aftermovie, cinematic, pyro) og kameravinkler.
+ *  - Dødens dal: fakta om teltet, konserten (start/stopp med aftermovie, cinematic, pyro) og kameravinkler.
  * Felles nederst: dag/kveld. Panelet kan skjules (for presentasjon) og hentes fram med menyknappen.
  */
 
@@ -50,8 +50,6 @@ interface UIOptions {
   /** Kameravinkler i Dødens dal (indeks i `dalViews`). */
   dalViews: string[];
   onConcertView(i: number): void;
-  /** Aftermovie-knappen: last inn / spill / pause. */
-  onMovie(): void;
   onMovieFile(f: File): void;
   /** Pyroknappen trykkes ned (true) eller slippes (false). */
   onPyro(down: boolean): void;
@@ -78,6 +76,8 @@ const HINT: Record<string, string> = {
 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** Navneskilt i omvisningen: lite og enkelt stedsnavn nede i hjørnet, som i en dokumentar. */
+const lower = (id: string, name: string) => `<div class="tour-lower${id === 'dal' ? ' dal' : ''}" data-lower="${id}">${esc(name)}</div>`;
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 const fmt = (n: number) => n.toLocaleString('nb-NO');
 
@@ -119,8 +119,8 @@ export function createUI(opts: UIOptions) {
       </button>
     </nav>
     <div class="tour-row">
-      <button class="tour-btn" data-tour><b>▶ Omvisning</b><span>Forbi Trafon og Samfundet med drone inn i konserten · 30 s</span></button>
-      <button class="tour-fs-start" data-tour-fs title="Omvisning i fullskjerm" aria-label="Omvisning i fullskjerm">${FS_ICON}</button>
+      <button class="tour-btn" data-tour><b><i>▶</i>Veien til Dødens dal</b></button>
+      <button class="tour-fs-start" data-tour-fs title="Veien til Dødens dal i fullskjerm" aria-label="Veien til Dødens dal i fullskjerm">${FS_ICON}</button>
     </div>
 
     <section data-place-panel="samfundet">
@@ -169,15 +169,13 @@ export function createUI(opts: UIOptions) {
       <h2>Konsert</h2>
       <button class="big" data-concert>▶ Start konsert</button>
       <div class="row">
-        <button data-movie title="Spill aftermovien på skjermene, med lys og publikum i takt">Aftermovie</button>
         <button data-cine class="on-only" title="Kameraet klipper mellom vinkler i takt med musikken">Cinematic</button>
-        <button data-pyro class="on-only" title="Trykk for å fyre alle. Hold inne for å fyre annenhver.">Pyro</button>
+        <button data-pyro class="on-only pyro" title="Trykk for å fyre alle. Hold inne for å fyre annenhver."><i class="pyro-led" aria-hidden="true"></i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.6 1c.3 2.2-.6 3.4-1.6 4.6C6 6.8 5 8 5 9.9 5 12.2 6.3 14 8 14s3-1.6 3-3.6c0-1.1-.4-2-1-2.8.1 1.1-.3 1.9-1 2.2.4-2.6-.3-5.6-.4-8.8Z"/></svg>Pyro</button>
       </div>
       <div class="row cine-only">
         <button data-cstep="-1" title="Forrige klipp">◀ Forrige</button>
         <button data-cstep="1" title="Neste klipp">Neste ▶</button>
       </div>
-      <p class="muted small">Dra en videofil inn i vinduet for å vise den på skjermene.</p>
       <h2>Kamera</h2>
       <div class="stations">${opts.dalViews.map((s, i) => `<button data-cview="${i}">${esc(s)}</button>`).join('')}</div>
     </section>
@@ -227,7 +225,6 @@ export function createUI(opts: UIOptions) {
   let concertOn = false;
   side.querySelector<HTMLButtonElement>('[data-concert]')!.onclick = () => opts.onConcert(!concertOn);
   side.querySelectorAll<HTMLButtonElement>('[data-cview]').forEach((b) => (b.onclick = () => opts.onConcertView(Number(b.dataset.cview))));
-  side.querySelector<HTMLButtonElement>('[data-movie]')!.onclick = () => opts.onMovie();
   {
     const b = side.querySelector<HTMLButtonElement>('[data-pyro]')!;
     b.onpointerdown = (e) => {
@@ -279,14 +276,14 @@ export function createUI(opts: UIOptions) {
       </svg>
       <p>UKA-27 · Trondheim</p>
     </div>
-    <div class="tour-lower" data-lower="trafon"><small>UKAs hovedkvarter</small><b>Trafon</b><span>Kontorer, øvingsrom og lager – her planlegges og styres UKA</span></div>
-    <div class="tour-lower" data-lower="samfundet"><small>Elgeseter gate 1</small><b>Studentersamfundet</b><span>Verdens åttende største nattklubb · her skjer revyen, konsertene og festene</span></div>
-    <div class="tour-lower dal" data-lower="dal"><b>Dødens dal</b><span>UKAs konserttelt · 6&nbsp;400 plasser</span></div>
+    ${lower('trafon', 'Trafon')}
+    ${lower('samfundet', 'Samfundet')}
+    ${lower('dal', 'Dødens dal')}
     <button class="tour-fs" data-fs>${FS_ICON}<span>Fullskjerm</span></button>
     <p class="tour-skip">Klikk eller trykk Esc for å ta over kameraet</p>`;
   document.body.appendChild(tourEl);
   const tourBlack = tourEl.querySelector<HTMLElement>('.tour-black')!;
-  const tourLowers = tourEl.querySelectorAll<HTMLElement>('.tour-lower');
+  const tourBlocks = tourEl.querySelectorAll<HTMLElement>('.tour-lower');
   const fsBtn = tourEl.querySelector<HTMLButtonElement>('[data-fs]')!;
   fsBtn.onclick = (e) => {
     e.stopPropagation(); // ikke ta over kameraet
@@ -311,6 +308,17 @@ export function createUI(opts: UIOptions) {
   vtime.className = 'video-time hidden';
   document.body.appendChild(vtime);
   let vtimeNow = '';
+  // credit for aftermovien: tittel og hvem som har laget den
+  const credit = document.createElement('div');
+  credit.className = 'movie-credit';
+  credit.innerHTML = '<b>ARIF × STIG BRENNER</b><span>UKA · Dødens Dal</span><small>Video av Blindt</small>';
+  document.body.appendChild(credit);
+  let creditOn = false;
+  // nummeret og navnet på kameravinkelen i cinematic (så det er lett å si hvilke som skal bort)
+  const shotTag = document.createElement('div');
+  shotTag.className = 'shot-tag hidden';
+  document.body.appendChild(shotTag);
+  let shotNow = '';
   const movieInput = side.querySelector<HTMLInputElement>('input[type=file]')!;
   movieInput.addEventListener('change', () => {
     const f = movieInput.files?.[0];
@@ -384,6 +392,11 @@ export function createUI(opts: UIOptions) {
         tc.textContent = `  ${String(Math.floor(sec / 3600) % 24).padStart(2, '0')}:${String(Math.floor(sec / 60) % 60).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
       }
     },
+    /** Kameravinkelen i cinematic («12 · kran mot scenen»), eller null for å skjule den. */
+    setShot(text: string | null) {
+      shotTag.classList.toggle('hidden', text === null);
+      if (text !== null && text !== shotNow) shotTag.textContent = shotNow = text;
+    },
     /** Timeren for videoen (sekunder), eller null for å skjule den. */
     setVideoTime(t: number | null) {
       vtime.classList.toggle('hidden', t === null);
@@ -399,14 +412,14 @@ export function createUI(opts: UIOptions) {
       document.body.classList.toggle('touring', on);
       if (!on) {
         tourEl.classList.remove('show-logo');
-        tourLowers.forEach((el) => el.classList.remove('on'));
+        tourBlocks.forEach((el) => el.classList.remove('on'));
       }
     },
     setTourFrame(f: { black: number; logo: boolean; lower: string | null }) {
       const b = Math.round(f.black * 100) / 100;
       if (b !== tourBlackNow) tourBlack.style.opacity = String((tourBlackNow = b));
       tourEl.classList.toggle('show-logo', f.logo);
-      tourLowers.forEach((el) => el.classList.toggle('on', el.dataset.lower === f.lower));
+      tourBlocks.forEach((el) => el.classList.toggle('on', el.dataset.lower === f.lower));
     },
     /** Cinematic-knappens tilstand. */
     setCinematic(on: boolean) {
@@ -415,11 +428,9 @@ export function createUI(opts: UIOptions) {
       b.classList.toggle('active', on);
       b.textContent = on ? 'Cinematic ●' : 'Cinematic';
     },
-    /** Aftermovie-knappens tilstand. */
-    setMovie(state: 'none' | 'playing' | 'paused') {
-      const b = side.querySelector('[data-movie]')!;
-      b.classList.toggle('active', state === 'playing');
-      b.textContent = state === 'playing' ? 'Pause video' : state === 'paused' ? 'Spill video' : 'Aftermovie';
+    /** Credit for aftermovien nede til høyre (tones inn og ut). */
+    setCredit(on: boolean) {
+      if (on !== creditOn) credit.classList.toggle('on', (creditOn = on));
     },
     /** Kameravinkelen som er valgt i Dødens dal (eller null). */
     setDalView(i: number | null) {

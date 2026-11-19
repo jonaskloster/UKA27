@@ -79,6 +79,13 @@ function autoParts(c: Cues): PartSpec[] {
 
 const CACHE = 'aftermovie-cues-v2:';
 
+/** Sekunder lyden (og blinderne) toner ut før videoen slutter. */
+const FADE_OUT = 3;
+/** Sekunder overlapp mellom rundene av publikumslyden. */
+const CROWD_XFADE = 4;
+/** Hvor høyt publikumslyden går inne i teltet. */
+const CROWD_GAIN = 0.7;
+
 export class Aftermovie {
   readonly video: HTMLVideoElement;
   readonly texture: THREE.VideoTexture;
@@ -90,6 +97,17 @@ export class Aftermovie {
   private muffle: BiquadFilterNode | null = null;
   private volume: GainNode | null = null;
   private bins = new Uint8Array(0);
+  // publikumslyd (public/publikum.mp3) i loop i teltet etter at aftermovien er over
+  private crowdBuf: AudioBuffer | null = null;
+  private crowdSrc = false; // går publikumslyden
+  private crowdVoices: AudioBufferSourceNode[] = [];
+  private crowdTrim: [number, number] | null = null;
+  private crowdNext = 0;
+  private crowdFirst = true;
+  private crowdTimer = 0;
+  private crowdGain: GainNode | null = null;
+  private crowdMuffle: BiquadFilterNode | null = null;
+  private crowdLevel = 0; // hvor høyt lytteren hører den (inne/ute, avstand)
   private url: string | null = null;
   // bildet
   private frame = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
@@ -187,6 +205,15 @@ export class Aftermovie {
       this.bins = new Uint8Array(this.analyser.frequencyBinCount);
     }
     await this.ctx.resume();
+    this.stopCrowd();
+    if (!this.crowdBuf) {
+      const ctx = this.ctx;
+      fetch('/publikum.mp3')
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+        .then((b) => ctx.decodeAudioData(b))
+        .then((b) => (this.crowdBuf = b))
+        .catch(() => {});
+    }
     await this.video.play();
   }
 
@@ -202,9 +229,103 @@ export class Aftermovie {
     if (!this.ctx || !this.muffle || !this.volume) return;
     const now = this.ctx.currentTime;
     const freq = inside ? 20000 : Math.max(220, 650 - distance * 1.2);
-    const gain = inside ? 1 : Math.max(0.12, Math.min(0.7, 0.7 - (distance - 20) / 500));
+    const gain = (inside ? 1 : Math.max(0.12, Math.min(0.7, 0.7 - (distance - 20) / 500))) * this.endFade;
     this.muffle.frequency.setTargetAtTime(freq, now, 0.25);
     this.volume.gain.setTargetAtTime(gain, now, 0.25);
+    // publikumslyden: klar inne, dempet utenfor, og borte når man zoomer langt ut
+    this.crowdLevel = inside ? 1 : Math.max(0, 0.6 - distance / 250);
+    if (this.crowdMuffle) this.crowdMuffle.frequency.setTargetAtTime(freq, now, 0.25);
+    if (this.crowdSrc && this.crowdGain) this.crowdGain.gain.setTargetAtTime(CROWD_GAIN * this.crowdLevel, now, 1);
+  }
+
+  /** Publikumslyden går (fra slutten av aftermovien til konserten stoppes eller videoen startes igjen). */
+  get crowdOn() {
+    return this.crowdSrc;
+  }
+
+  /** Starter publikumslyden i loop, tonet inn over de siste sekundene av videoen. */
+  private startCrowd() {
+    if (this.crowdSrc || !this.ctx || !this.crowdBuf) return;
+    const ctx = this.ctx;
+    this.crowdMuffle ??= ctx.createBiquadFilter();
+    this.crowdMuffle.type = 'lowpass';
+    this.crowdGain = ctx.createGain();
+    this.crowdGain.gain.value = 0;
+    this.crowdGain.gain.setTargetAtTime(CROWD_GAIN * this.crowdLevel, ctx.currentTime, FADE_OUT / 3);
+    this.crowdGain.connect(this.crowdMuffle).connect(ctx.destination);
+    // runder av fila som overlapper og tones inn i hverandre, så skjøten ikke høres
+    this.crowdTrim ??= crowdTrim(this.crowdBuf);
+    this.crowdSrc = true;
+    this.crowdNext = ctx.currentTime + 0.05;
+    this.crowdFirst = true;
+    this.scheduleCrowd();
+    this.crowdTimer = window.setInterval(() => this.scheduleCrowd(), 500);
+  }
+
+  /** Legger inn nye runder av publikumslyden et par sekunder fram i tid. */
+  private scheduleCrowd() {
+    const ctx = this.ctx;
+    const out = this.crowdGain;
+    if (!ctx || !out || !this.crowdBuf || !this.crowdTrim) return;
+    const [a, b] = this.crowdTrim;
+    const len = b - a;
+    const x = Math.min(CROWD_XFADE, len / 3);
+    while (this.crowdNext < ctx.currentTime + 3) {
+      const t0 = this.crowdNext;
+      const src = ctx.createBufferSource();
+      src.buffer = this.crowdBuf;
+      const g = ctx.createGain();
+      // lik effekt gjennom overgangen (sinus/cosinus), første runde starter for fullt (masteren toner inn)
+      const n = 32;
+      const up = new Float32Array(n);
+      const down = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        up[i] = Math.sin(((i / (n - 1)) * Math.PI) / 2);
+        down[i] = Math.cos(((i / (n - 1)) * Math.PI) / 2);
+      }
+      if (this.crowdFirst) g.gain.setValueAtTime(1, t0);
+      else g.gain.setValueCurveAtTime(up, t0, x);
+      g.gain.setValueCurveAtTime(down, t0 + len - x, x);
+      src.connect(g).connect(out);
+      src.start(t0, a, len);
+      this.crowdVoices.push(src);
+      src.onended = () => {
+        g.disconnect();
+        this.crowdVoices = this.crowdVoices.filter((v) => v !== src);
+      };
+      this.crowdFirst = false;
+      this.crowdNext = t0 + len - x;
+    }
+  }
+
+  /** Toner ut og stopper publikumslyden. */
+  stopCrowd() {
+    if (!this.crowdSrc || !this.ctx || !this.crowdGain) return;
+    const now = this.ctx.currentTime;
+    window.clearInterval(this.crowdTimer);
+    this.crowdGain.gain.cancelScheduledValues(now);
+    this.crowdGain.gain.setTargetAtTime(0, now, 0.15);
+    const gain = this.crowdGain;
+    for (const v of this.crowdVoices) {
+      v.onended = null;
+      try {
+        v.stop(now + 1);
+      } catch {
+        /* ikke startet ennå */
+      }
+    }
+    this.crowdVoices = [];
+    window.setTimeout(() => gain.disconnect(), 1200);
+    this.crowdSrc = false;
+    this.crowdGain = null;
+  }
+
+  /** 1 til de siste sekundene av videoen, så ned mot 0 når den slutter: lyden og blinderne toner ut. */
+  get endFade() {
+    const d = this.video.duration;
+    if (!Number.isFinite(d) || d <= 0) return 1;
+    const x = Math.min(1, Math.max(0, (d - this.video.currentTime) / FADE_OUT));
+    return x * x * (3 - 2 * x);
   }
 
   /** Leser bildet: den mest fargerike fargen og om det klippet. */
@@ -339,6 +460,10 @@ export class Aftermovie {
       this.lastT = t;
       // laserpartier lest av bildene (data/aftermovie.json), når det er samme video
       const laser = Math.abs(this.video.duration - known.duration) < 0.6 && known.lasers.some(([a, b]) => t >= a && t <= b);
+      // blinderne på for fullt mot slutten (data/aftermovie.json, «blindere_fra»)
+      const blind = Math.abs(this.video.duration - known.duration) < 0.6 && t >= known.blindere_fra ? this.endFade : 0;
+      // publikumslyden kommer inn mens aftermovien toner ut
+      if (this.playing && this.endFade < 1) this.startCrowd();
       // delen av låta vi er i, og hvor langt i den
       const parts = this.partsFor(c);
       let pi = -1;
@@ -349,7 +474,7 @@ export class Aftermovie {
         const progress = Math.min(1, Math.max(0, (t - p.t) / Math.max(0.1, parts[pi + 1].t - p.t)));
         part = { kind: p.kind as PartKind, energy: p.e0 + (p.e1 - p.e0) * progress, progress, start: p.beat, index: pi };
       }
-      return { beat, kick, level: this.playing ? level : level * 0.5, hype: this.playing && hype, pyro, tint, cut: this.cut, laser, part };
+      return { beat, kick, level: this.playing ? level : level * 0.5, hype: this.playing && hype, pyro, tint, cut: this.cut, laser, blind, part };
     }
     return { ...this.live(dt), tint, cut: this.cut };
   }
@@ -388,4 +513,30 @@ export class Aftermovie {
     }
     return { beat: this.beats, kick: this.kick, level: Math.min(1, this.sm / this.peak), hype: false, pyro: false };
   }
+}
+
+/**
+ * Hvor publikumslyden faktisk går for fullt (sekunder inn i fila): fila kan være tonet inn og ut i endene,
+ * så de stille kantene hoppes over og rundene overlapper bare der lyden er jevn.
+ */
+function crowdTrim(buf: AudioBuffer): [number, number] {
+  const win = Math.round(buf.sampleRate * 0.25);
+  const n = Math.floor(buf.length / win);
+  const rms: number[] = [];
+  for (let w = 0; w < n; w++) {
+    let sum = 0;
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = w * win; i < (w + 1) * win; i += 4) sum += d[i] * d[i];
+    }
+    rms.push(Math.sqrt(sum / ((win / 4) * buf.numberOfChannels)));
+  }
+  const med = [...rms].sort((p, q) => p - q)[Math.floor(n / 2)] ?? 0;
+  let i0 = 0;
+  while (i0 < n - 1 && rms[i0] < med * 0.7) i0++;
+  let i1 = n - 1;
+  while (i1 > i0 && rms[i1] < med * 0.7) i1--;
+  const a = (i0 * win) / buf.sampleRate;
+  const b = ((i1 + 1) * win) / buf.sampleRate;
+  return b - a > 4 ? [a, b] : [0, buf.duration];
 }

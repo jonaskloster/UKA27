@@ -7,6 +7,14 @@
   </head>
   <body>
     <div id="app"></div>
+    <!-- lasteskjerm: vises med en gang, tones ut av main.ts når kartet over omgivelsene er lagt inn -->
+    <div id="laster" role="status" aria-live="polite">
+      <div class="laster-boks">
+        <h1>UKA<span>-27</span></h1>
+        <p class="laster-tekst">Bygger Samfundet …</p>
+        <div class="laster-linje"><i></i></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

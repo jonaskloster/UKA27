@@ -142,5 +142,52 @@ export function ledImageMaterial(url: string, cols: number, rows: number, day: n
   return glow(mat, day, night);
 }
 
+/**
+ * LED-skjerm med UKA-logoen (lysende rødt) midt på svart, slik skjermene i Dødens dal står når konserten ikke går.
+ * Logoen beskjæres og fargelegges på samme måte som i konsertvisualsene (concert.ts).
+ */
+export function ledLogoMaterial(cols: number, rows: number, day: number, night: number) {
+  const W = 256;
+  const H = Math.round((W * rows) / cols);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, W, H);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  const img = new Image();
+  img.onload = () => {
+    const src = { x: 12, y: 15, w: 118, h: 33 };
+    const k = 4;
+    const lc = document.createElement('canvas');
+    lc.width = src.w * k;
+    lc.height = src.h * k;
+    const lg = lc.getContext('2d')!;
+    lg.imageSmoothingQuality = 'high';
+    lg.drawImage(img, src.x, src.y, src.w, src.h, 0, 0, lc.width, lc.height);
+    const d = lg.getImageData(0, 0, lc.width, lc.height);
+    const px = d.data;
+    for (let i = 0; i < px.length; i += 4) {
+      const t = Math.min(1, Math.max(0, (255 - px[i + 1]) / 235)) * (px[i + 3] / 255);
+      px[i] = 240;
+      px[i + 1] = 32;
+      px[i + 2] = 44;
+      px[i + 3] = Math.round(255 * t);
+    }
+    lg.putImageData(d, 0, 0);
+    const w = W * 0.78;
+    const h = (w * lc.height) / lc.width;
+    g.drawImage(lc, (W - w) / 2, (H - h) / 2, w, h);
+    tex.needsUpdate = true;
+  };
+  img.src = ukaLogoUrl;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, roughness: 0.35, metalness: 0 });
+  ledShader(mat, cols, rows, `led-${cols}x${rows}`);
+  return glow(mat, day, night);
+}
+
 /** Skjermens størrelsesforhold (bredde / høyde), så skjermflaten får kvadratiske dioder. */
 export const LED_ASPECT = COLS / ROWS;

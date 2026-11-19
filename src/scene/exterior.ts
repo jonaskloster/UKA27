@@ -4,7 +4,7 @@ import * as T from './textures';
 import { buildRotunda, glow, plasterBump, type Cover } from './rotunda';
 import { buildFacades, type FEdge, type FOpening } from './facade';
 import { drawMonogram } from './monogram';
-import { drape, terrainHeight, terrainMesh, type HeightFn } from './terrain';
+import { terrainHeight, terrainMesh, type HeightFn } from './terrain';
 import { distToStreet } from '../data/streets';
 import { buildNewBuilding, NB_INSET, NB_LEVELS } from './newbuilding';
 import { GANG, gangToWorld, gangWallAt } from './gangen';
@@ -1262,20 +1262,11 @@ function surroundings(data: Building) {
   const height: HeightFn = (x, z) => (inward.some((f) => f(x, z) > 1.7) ? -5.6 : terrainHeight(x, z));
   // bare hullet i kartet over omgivelsene (x −64…64, z −44…84); resten av byen kommer fra kartet
   G.add(terrainMesh(height, new THREE.MeshStandardMaterial({ color: '#cfcac0', roughness: 1 }), 128));
-  const flat = (w: number, d: number, x: number, z: number, map: THREE.Texture, rep: number, lift: number) => {
-    const t = map.clone();
-    t.repeat.set(w / rep, d / rep);
-    t.needsUpdate = true;
-    G.add(drape(height, w, d, x, z, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95 }), lift));
-  };
-  const pav = T.pavers();
   // Elgeseter gate, Klostergata, Høgskoleveien og fortauet legges etter at kartet er lastet (streets.ts),
   // så de kan følge kartets bakke utenfor hullet
-  // plassen rundt nybygget
-  flat(52, 40, 2.5, 55, pav, 3, 0.04);
   // trær
-  const trunk = new THREE.MeshStandardMaterial({ color: '#5b4636', roughness: 1 });
-  const leaves = [new THREE.MeshStandardMaterial({ color: '#4f7a3a', roughness: 1, flatShading: true }), new THREE.MeshStandardMaterial({ color: '#3f6a33', roughness: 1, flatShading: true })];
+  const trunk = new THREE.MeshStandardMaterial({ color: '#857668', roughness: 1 });
+  const leaves = [new THREE.MeshStandardMaterial({ color: '#8a9a7e', roughness: 1, flatShading: true }), new THREE.MeshStandardMaterial({ color: '#788b6c', roughness: 1, flatShading: true })];
   const trees: Point2[] = [[-47, 13], [-42, 27], [-40, 48], [-26, 62], [28, -10], [30, 14], [31, 34], [33, 70], [-14, 80], [12, 80], [-40, -12], [40, -18]];
   const r = rng(5);
   for (const [x, z] of trees.filter(([x, z]) => distToStreet(x, z) > 2.5)) { // ikke i veibanen (gatene etter OSM)

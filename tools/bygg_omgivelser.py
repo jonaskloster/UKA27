@@ -26,9 +26,19 @@ ap.add_argument('fbx'); ap.add_argument('dtm'); ap.add_argument('out')
 ap.add_argument('--monumenter', help='Trondheim_monuments.fbx (gir Gamle Bybro)')
 ap.add_argument('--osm', help='Overpass-JSON med Nidarosdomen-delene og bruomrissene (out geom)')
 ap.add_argument('--natur', help='Overpass-JSON med grøntområder, vann og bygningsomriss (out geom)')
+ap.add_argument('--realistisk', action='store_true', help='bak inn skygge i hjørner, takfarge og gater (vertex-farger)')
+ap.add_argument('--gangveier', help='OSM-gang- og sykkelveier (Overpass JSON), males lyse i terrengteksturen')
+ap.add_argument('--traer-json', help='skriv trærne fra laserdataene (krever --dom) til denne JSON-fila i stedet for i glb')
+ap.add_argument('--veinett', action='store_true', help='veiene som egen mesh over terrenget (glatte svinger, skarpe kanter) i stedet for malt i teksturen')
+ap.add_argument('--bakt-solskygge', action='store_true', help='bak solskyggen inn i terrengteksturen (ellers tegnes skygger av three.js)')
+ap.add_argument('--hvite-bygg', action='store_true', help='med --realistisk: byggene uten farger (hvitt materiale, som i hovedfila)')
+ap.add_argument('--tekstur', type=int, default=2048, help='størrelse på terrengteksturen med --realistisk')
+ap.add_argument('--veier', help='Overpass-JSON med gater (highway, out geom) for gatefarge på terrenget')
 ap.add_argument('--dom', help='Overflatemodell (GeoTIFF, samme rutenett som dtm) for å finne trær')
 ARGS = ap.parse_args()
 import natur as nt
+import realisme as rl
+import veier as vn
 FBX, DTM, OUT = ARGS.fbx, ARGS.dtm, ARGS.out
 BUILDING_JSON = 'src/data/building.json'
 
@@ -202,6 +212,13 @@ for (i, j), k in vid.items():
     c = cls.get((i, j))
     if ground_p(x, z) < 0.7: c = 'water'  # elveflaten i DTM-en (kote 0)
     t_col[k] = COL[c]
+if ARGS.veier:
+    ways = json.load(open(ARGS.veier, encoding='utf-8'))['elements']
+    road = rl.road_cells(ways, lambda la, lo: to_project(*utm_of(la, lo)), X0, Z0, TERRAIN_STEP, nx, nz)
+    for ij in road:
+        k = vid.get(ij)
+        if k is not None and t_col[k] != COL['water']: t_col[k] = nt.lin(rl.ROAD)
+    notes.append('gater: %d terrengpunkter' % len(road))
 if natur_els:
     cnt = defaultdict(int)
     for c in cls.values(): cnt[c] += 1
@@ -304,6 +321,7 @@ FJERN = [
 ]
 
 b_tris = []  # trekanter i prosjektkoordinater
+b_rand = []  # tilfeldig tall per bygg (0–1, fast ut fra plasseringen), ett per trekant
 removed = kept = 0
 for _, V, P in objects:
     # punkter -> prosjekt, sveiset per posisjon for å finne sammenhengende bygg
@@ -341,6 +359,7 @@ for _, V, P in objects:
         if any(xa <= cx <= xb and za <= cz <= zb for xa, xb, za, zb in FJERN):
             removed += 1; continue
         kept += 1
+        rnd = ((int(round(cx * 7.3)) * 73856093) ^ (int(round(cz * 7.3)) * 19349663)) % 1000003 / 1000003
         ymin = min(pp[k][1] for k in vs)
         fixed = {}
         for k in vs:
@@ -351,7 +370,7 @@ for _, V, P in objects:
             fixed[k] = (x, y, z)
         for pl in pls:
             for a in range(1, len(pl) - 1):
-                b_tris.append((fixed[pl[0]], fixed[pl[a]], fixed[pl[a + 1]]))
+                b_tris.append((fixed[pl[0]], fixed[pl[a]], fixed[pl[a + 1]])); b_rand.append(rnd)
 
 # --- landemerker ----------------------------------------------------------------------------------------
 dom, bruer = lm.Mesh(), lm.Mesh()
@@ -391,6 +410,7 @@ if ARGS.osm:
             lm.osm_part(dom, r, t, base, NORTH_OFFSET, cols); parts += 1
         notes.append('Nidarosdomen: %d OSM-deler, bakken satt til y %.1f (kote %.1f), %d trekanter' % (parts, base, base + KOTE0, len(dom.tris)))
     ground_dtm = lambda x, z: ground_p(x, z) - KOTE0
+    DECKS = []  # (omriss, dekkehøyde) for bruene fra OSM
     for e in els:
         t = e.get('tags', {})
         if t.get('man_made') != 'bridge': continue
@@ -398,7 +418,7 @@ if ARGS.osm:
         if name == 'Gamle Bybro' and ARGS.monumenter: continue
         opts = {'Elgeseter bru': dict(deck=1.4, pier_spacing=33, ground_at=ground_dtm)}.get(name, dict(deck=0.8))
         n0 = len(bruer.tris)
-        lm.bridge(bruer, ring_of(e), final_height, **opts)
+        DECKS.append(lm.bridge(bruer, ring_of(e), final_height, **opts))
         notes.append('%s fra OSM: %d trekanter' % (name, len(bruer.tris) - n0))
 
 
@@ -408,17 +428,59 @@ def weld(tris):
     m, pos, idx, col = {}, [], [], []
     for tri in tris:
         c = tri[3] if len(tri) > 3 else None
-        for p in tri[:3]:
-            key = (round(p[0], 3), round(p[1], 3), round(p[2], 3), c)
+        per = c is not None and isinstance(c[0], tuple)
+        for n_, p in enumerate(tri[:3]):
+            c_ = c[n_] if per else c
+            key = (round(p[0], 3), round(p[1], 3), round(p[2], 3), c_)
             if key not in m:
-                m[key] = len(pos); pos.append(p); col.append(c)
+                m[key] = len(pos); pos.append(p); col.append(c_)
             idx.append(m[key])
     return pos, idx, (col if any(c is not None for c in col) else None)
 
 
 # FBX-polygonene er mot klokka med z opp i UTM (høyrehendt). Prosjektet (x=nord, y=opp, z=øst) er også
 # høyrehendt, så omløpsretningen beholdes.
-b_pos, b_idx, _ = weld(b_tris)
+if ARGS.realistisk:
+    hf = rl.Heightfield(X0, X1, Z0, Z1, 2.0, final_height)
+    hf.add_tris(b_tris)
+    shadow_tris = list(b_tris) + list(dom.tris)
+    sm_terreng = rl.ShadowMap(rl.Heightfield(X0, X1, Z0, Z1, 2.0, final_height))  # bakker og skrenter; byggene projiseres
+    if not ARGS.hvite_bygg: b_tris = rl.colour_buildings_clean(b_tris, nt.lin, b_rand)
+    ways = json.load(open(ARGS.veier, encoding='utf-8'))['elements'] if ARGS.veier else []
+    if ARGS.gangveier: ways += json.load(open(ARGS.gangveier, encoding='utf-8'))['elements']
+    ll2p = lambda la, lo: to_project(*utm_of(la, lo))
+    if ARGS.veinett:
+        def terrain_at(x, z):  # samme flate som terrengnettet (trekanter med diagonal fra (i, j+1) til (i+1, j))
+            fi = min(max((x - X0) / TERRAIN_STEP, 0.0), nx - 1.001); fj = min(max((z - Z0) / TERRAIN_STEP, 0.0), nz - 1.001)
+            i, j = int(fi), int(fj); u, v = fi - i, fj - j
+            a, b, c, d = hgrid[i][j], hgrid[i][j + 1], hgrid[i + 1][j], hgrid[i + 1][j + 1]
+            return a + u * (c - a) + v * (b - a) if u + v <= 1 else d + (1 - u) * (b - d) + (1 - v) * (c - d)
+        # i hullet rundt Samfundet på prosjektets eget terreng; over bruene på dekket
+        vei_h = lambda x, z: project_height(x, z) if in_hole(x, z) else terrain_at(x, z)
+        vei_skip = lambda x, z, t: not (X0 <= x <= X1 and Z0 <= z <= Z1)
+        decks = globals().get('DECKS', [])
+        def deck_at(x, z):
+            for poly, ytop in decks:
+                if point_in_poly(x, z, poly): return ytop(x, z)
+            return None
+        VEI = vn.build(ways, ll2p, vei_h, vei_skip, deck_at)
+        VEI = (VEI[0], VEI[1], VEI[2], [nt.lin(c) for c in VEI[3]])
+        notes.append('veinett: %d trekanter' % (len(VEI[1]) // 3))
+    TEX, water_rings = rl.bake_terrain_texture(ARGS.tekstur, X0, X1, Z0, Z1, hf, sm_terreng, natur_els, [] if ARGS.veinett else ways,
+                                               lambda la, lo: to_project(*utm_of(la, lo)), nt,
+                                               shadow_tris, final_height, sol=ARGS.bakt_solskygge)
+    # vannflate: ett flatt rektangel litt over elvebunnen i DTM-en (kote 0); breddene stikker opp gjennom den
+    wp = [p for r in water_rings for p in r if X0 - 50 <= p[0] <= X1 + 50 and Z0 - 50 <= p[1] <= Z1 + 50]
+    if wp:
+        wx0, wx1 = max(X0, min(p[0] for p in wp)), min(X1, max(p[0] for p in wp))
+        wz0, wz1 = max(Z0, min(p[1] for p in wp)), min(Z1, max(p[1] for p in wp))
+        wy = 0.3 - KOTE0
+        WATER = ([(wx0, wy, wz0), (wx0, wy, wz1), (wx1, wy, wz0), (wx1, wy, wz1)], [0, 1, 2, 1, 3, 2])
+    t_uv = [((p[2] - Z0) / (Z1 - Z0), (X1 - p[0]) / (X1 - X0)) for p in t_pos]
+    t_col = None
+    notes.append('terrengtekstur: %d x %d piksler, %.1f MB PNG' % (ARGS.tekstur, ARGS.tekstur, len(TEX) / 1e6))
+    notes.append('realisme: skygge i hjørner, takfarge og gater bakt inn i fargene')
+b_pos, b_idx, b_col = weld(b_tris)
 d_pos, d_idx, d_col = weld(dom.tris)
 r_pos, r_idx, _ = weld(bruer.tris)
 
@@ -441,7 +503,12 @@ if ARGS.dom:
         x, z = to_project(E, N)
         if not (X0 <= x <= X1 and Z0 <= z <= Z1) or in_samfundet(x, z, 3.0) or ground_p(x, z) < 1.0: continue
         trees.append((x, final_height(x, z), z, min(h, 30.0), rad))
+    trees = [t for t in trees if not (HOLE[0] <= t[0] <= HOLE[1] and HOLE[2] <= t[2] <= HOLE[3])]
     notes.append('trær: %d funnet i laserdataene' % len(trees))
+    if ARGS.traer_json:  # x, bakke-y, z, høyde, kroneradius (stiliseres i nettleseren)
+        json.dump([[round(v, 2) for v in t] for t in trees], open(ARGS.traer_json, 'w'), separators=(',', ':'))
+        notes.append('trær skrevet til %s' % ARGS.traer_json)
+        trees = []
 
 # --- glb ----------------------------------------------------------------------------------------------
 # Komprimert med KHR_mesh_quantization (three.js' GLTFLoader leser det uten ekstra dekoder):
@@ -463,7 +530,7 @@ def accessor(**kw):
     accs.append(kw); return len(accs) - 1
 
 
-def add_mesh(name, pos, idx, material, nrm=None, col=None, quantize=True):
+def add_mesh(name, pos, idx, material, nrm=None, col=None, quantize=True, uv=None, bygg=None):
     """Mesh som én node. quantize: int16-posisjoner med skala/forskyvning i noden (ellers float32 uten
     transform, som trengs for instanser). col: lineære RGB-farger per punkt (COLOR_0)."""
     lo = [min(p[i] for p in pos) for i in range(3)]; hi = [max(p[i] for p in pos) for i in range(3)]
@@ -494,6 +561,12 @@ def add_mesh(name, pos, idx, material, nrm=None, col=None, quantize=True):
         if col:
             rawc = b''.join(struct.pack('<BBBx', *(max(0, min(255, int(round(c * 255)))) for c in col[v])) for v in order)
             attrs['COLOR_0'] = accessor(bufferView=view(rawc, 34962, 4), componentType=5121, normalized=True, count=len(order), type='VEC3')
+        if uv:
+            rawt = b''.join(struct.pack('<HH', *(max(0, min(65535, int(round(c * 65535)))) for c in uv[v])) for v in order)
+            attrs['TEXCOORD_0'] = accessor(bufferView=view(rawt, 34962, 4), componentType=5123, normalized=True, count=len(order), type='VEC2')
+        if bygg:  # _BYGG: (tilfeldig tall for bygget, 1 for tak), for stiler i nettleseren
+            rawb = b''.join(struct.pack('<BBxx', *(max(0, min(255, int(round(c * 255)))) for c in bygg[v])) for v in order)
+            attrs['_BYGG'] = accessor(bufferView=view(rawb, 34962, 4), componentType=5121, normalized=True, count=len(order), type='VEC2')
         li = [local[v] for v in idx[start:end]]
         ia = accessor(bufferView=view(struct.pack('<%dH' % len(li), *li), 34963), componentType=5123, count=len(li), type='SCALAR')
         prims.append({'attributes': attrs, 'indices': ia, 'material': material})
@@ -506,10 +579,16 @@ def add_mesh(name, pos, idx, material, nrm=None, col=None, quantize=True):
 
 
 nodes, meshes = [], []
-add_mesh('omgivelser_terreng', t_pos, t_idx, 0, t_nrm, t_col)
-for name, pos, idx, col in (('omgivelser_bygg', b_pos, b_idx, None), ('omgivelser_nidarosdomen', d_pos, d_idx, d_col),
+TEX = globals().get('TEX'); t_uv = globals().get('t_uv'); WATER = globals().get('WATER'); VEI = globals().get('VEI')
+add_mesh('omgivelser_terreng', t_pos, t_idx, 3 if TEX else 0, t_nrm, t_col, uv=t_uv if TEX else None)
+for name, pos, idx, col in (('omgivelser_bygg', b_pos, b_idx, b_col), ('omgivelser_nidarosdomen', d_pos, d_idx, d_col),
                             ('omgivelser_bruer', r_pos, r_idx, None)):
-    if idx: add_mesh(name, pos, idx, 2 if col else 1, col=col)
+    if not idx: continue
+    ext = None
+    if col and len(col[0]) == 5: col, ext = [c[:3] for c in col], [c[3:] for c in col]
+    add_mesh(name, pos, idx, 2 if col else 1, col=col, bygg=ext)
+if VEI and VEI[1]: add_mesh('omgivelser_veier', VEI[0], VEI[1], 5, nrm=VEI[2], col=VEI[3])
+if WATER: add_mesh('omgivelser_vann', WATER[0], WATER[1], 4, nrm=[(0.0, 1.0, 0.0)] * 4)
 ext_used = ['KHR_mesh_quantization']
 if trees:
     fl = lambda vals: b''.join(struct.pack('<%df' % len(v), *v) for v in vals)
@@ -522,6 +601,7 @@ if trees:
             'TRANSLATION': accessor(bufferView=view(fl(tr), None), componentType=5126, count=len(tr), type='VEC3'),
             'SCALE': accessor(bufferView=view(fl(sc), None), componentType=5126, count=len(sc), type='VEC3')}}}
     ext_used.append('EXT_mesh_gpu_instancing')
+if TEX: tex_view = view(TEX, None)
 bin_ = b''.join(bufs)
 while len(bin_) % 4: bin_ += b'\x00'
 
@@ -546,7 +626,12 @@ gltf = {
         {'name': 'terreng', 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'metallicFactor': 0, 'roughnessFactor': 1}},
         {'name': 'bygg_hvit', 'pbrMetallicRoughness': {'baseColorFactor': [0.96, 0.96, 0.95, 1], 'metallicFactor': 0, 'roughnessFactor': 0.9}},
         {'name': 'farget', 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'metallicFactor': 0, 'roughnessFactor': 0.9}},
+        {'name': 'terreng_tekstur', 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0, 'roughnessFactor': 1}},
+        {'name': 'vann', 'pbrMetallicRoughness': {'baseColorFactor': [0.030, 0.085, 0.120, 1], 'metallicFactor': 0, 'roughnessFactor': 0.12}},
+        {'name': 'vei', 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'metallicFactor': 0, 'roughnessFactor': 0.95}},
     ],
+    **({'images': [{'bufferView': tex_view, 'mimeType': 'image/png'}], 'textures': [{'source': 0, 'sampler': 0}],
+        'samplers': [{'magFilter': 9729, 'minFilter': 9987, 'wrapS': 33071, 'wrapT': 33071}]} if TEX else {}),
     'accessors': accs, 'bufferViews': views, 'buffers': [{'byteLength': len(bin_)}],
 }
 js = json.dumps(gltf, ensure_ascii=False, separators=(',', ':')).encode('utf-8')

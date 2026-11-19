@@ -1,16 +1,32 @@
 # Omgivelser: byen rundt Samfundet og Dødens dal
 
-`public/kontekst/omgivelser.glb` (5,3 MB, 2,5 MB gzip) inneholder byen rundt Samfundet og Dødens dal i
-**prosjektets koordinater**, i lys, stilisert stil: hvite bygg, terreng i samme farge som prosjektets eget
-med dempet blått vann og grønne parker, og Nidarosdomen, Elgeseter bru, Gamle Bybro og Høgskolebrua. Lages av
-`tools/bygg_omgivelser.py`, med `tools/landemerker.py` (domen og bruene) og `tools/natur.py` (fargene).
+`public/kontekst/omgivelser.glb` (12,3 MB) inneholder byen rundt Samfundet og Dødens dal i **prosjektets
+koordinater**, i lys, stilisert stil: hvite bygg, terreng med en malt tekstur (samme grunnfarge som
+prosjektets eget terreng, grønne parker og skog, svak skygge i hjørner), et veinett fra OpenStreetMap,
+en blank vannflate i Nidelva, og Nidarosdomen, Elgeseter bru, Gamle Bybro og Høgskolebrua. Lages av
+`tools/bygg_omgivelser.py`, med `tools/landemerker.py` (domen og bruene), `tools/natur.py` (fargene),
+`tools/realisme.py` (teksturen) og `tools/veier.py` (veinettet). Kommandoen står under «Lage fila på nytt»
+(med `--realistisk --veinett --hvite-bygg`).
 
 | Mesh | Innhold | Trekanter |
 |---|---|---|
-| `omgivelser_terreng` | Terreng, 4 m rutenett, med hull der prosjektets eget terreng ligger. Farger per punkt: vann, gress, skog | 242 900 |
+| `omgivelser_terreng` | Terreng, 4 m rutenett, med hull der prosjektets eget terreng ligger. Tekstur 2048² (ca. 0,7 m per piksel) | 242 900 |
+| `omgivelser_veier` | Gater, gang-/sykkelveier og fotgjengeroverganger (hvite striper), glattet og draperet 8–27 cm over terrenget, med runde kryss, delt opp hver 3. m på tvers så de følger bakken (`tools/veier.py`, `src/scene/kartVeier.ts`) | 245 000 |
+| `omgivelser_vann` | Flat vannflate på kote 0,3 i Nidelva, materialet `vann` (dyp blågrønn, blank) | 2 |
 | `omgivelser_bygg` | Bygg fra bymodellen fra 2014, hvite | 106 000 |
 | `omgivelser_nidarosdomen` | Nidarosdomen fra 161 OSM-deler, med lyse steinvegger og grønne kobbertak | 3 800 |
 | `omgivelser_bruer` | Gamle Bybro (detaljert modell fra NTNU), Elgeseter bru og Høgskolebrua (fra OSM) | 27 100 |
+
+I appen gjør `prepareMapRoads` (`src/scene/kartVeier.ts`) veiene klare: de skyves fram i dybden
+(`polygonOffset`, så de ikke flimrer mot bakken) og kaster ikke skygge.
+Prosjektet tegner ingen gater selv lenger, bare gatelysene foran Samfundet (`src/scene/streets.ts`).
+Kryss står fast når svingene glattes, så veiene møtes nøyaktig. Fortau som ligger delvis under en kjørebane, skyves ut
+ved siden av den, og gangveier tas bort der de krysser under en kjørebane. I hullet rundt Samfundet ligger
+veiene på prosjektets eget terreng, og veier merket `bridge` i OSM legges på dekket til Elgeseter bru og
+Høgskolebrua (Gamle Bybro fra monumentfila har ingen vei på dekket). Solskyggene tegnes av three.js; ingen skygge er bakt inn.
+Trærne i Elgeseterparken og Høgskoleparken (ca. 180) legges til av `src/scene/parkTraer.ts` (posisjoner fra laserdataene i
+`src/data/parkTraer.ts`). Forrige,
+enklere versjon (5,3 MB, farger per terrengpunkt i stedet for tekstur) lages uten `--realistisk`.
 
 Alle unntatt terrenget mangler normaler, så three.js tegner dem med flat skyggelegging (skarpe kanter).
 Utsnittet er x −560…780 og z −400…1080 (ca. 1,3 × 1,5 km). Seks tegnekall til sammen.
@@ -31,6 +47,40 @@ mot prosjektets terreng ikke synes), `GRASS`, `WOOD`, `WATER` og `COPPER` (kobbe
 - **Vann:** OSM-vannflatene (Nidelva), og alt der Kartverkets terreng ligger under kote 0,7.
 - **Gress:** parker, hager, plener, idrettsbaner, kirkegårder og enger i OSM.
 - **Skog og kratt:** `natural=wood`, `natural=scrub`, `landuse=forest`.
+
+## Testvariant: `omgivelser_realistisk.glb`
+
+Samme innhold med mer detalj (12,8 MB, 11 tegnekall). Bytt filnavn i innlastingen for å bruke den. Den er
+laget for å vises med ekte skygger fra three.js (som kan slås av), så ingen solskygge er bakt inn.
+
+- **Terrengtekstur** 2048 × 2048 (ca. 0,7 m per piksel, malt i dobbel oppløsning for glatte kanter):
+  gress, skog og elvebunn uten trappete 4 m-ruter, og svak skygge i hjørner og trange gater (ambient
+  occlusion). Ca. 16 MB skjermkortminne.
+- **Veinett som egen mesh** (`omgivelser_veier`, materialet `vei`, ca. 146 000 trekanter): gater og
+  gang-/sykkelveier fra OSM, glattet (Chaikin) og draperet over terrengnettet 9–14 cm over bakken, med
+  runde ender og kryss. Skarpe kanter uansett hvor nær kameraet er. Gi materialet `polygonOffset`
+  (faktor og enheter −2) så veiene aldri flimrer mot terrenget, og la dem bare motta skygge.
+- **Vannflate i Nidelva** (`omgivelser_vann`): ett flatt rektangel i dyp blågrønn (materialet `vann`) på
+  kote 0,3. Elvebreddene stikker opp gjennom den. I appen bør materialet byttes til et blankt
+  `MeshPhysicalMaterial` (ruhet 0,08, clearcoat 0,6) med krusninger i normalen (seks bølger fra skrå
+  retninger som beveger seg, svakere på avstand); se `waterMaterial` i testvisningen `kart.html`. Det
+  speiler himmelen når scenen har `scene.environment` (himmelen fra `makeEnvironments` i `look.ts`).
+- **Skygger:** byggene, Nidarosdomen og bruene kaster skygge (`castShadow`), terreng og veier mottar.
+  Sola i testvisningen har et skyggekart på 4096² over hele kartet (±780 m). Med `--bakt-solskygge`
+  bakes skyggen inn i teksturen i stedet (for visning uten skyggekart).
+- **Tak og vegger i hver sin tone:** takene er lys kjølig grå, veggene nesten hvite. Hvert bygg har også
+  et tilfeldig tall og et tak-flagg i attributtet `_BYGG` (brukes ikke ennå).
+
+Tonene og solretningen står i `tools/realisme.py`, veinettet i `tools/veier.py`. Lages med
+`--realistisk --veinett --veier veier.json --gangveier gangveier.json` (valgfritt `--tekstur 1024` for
+mindre fil). Uten `--veinett` males veiene i teksturen. Med `--dom dom2m.tif --traer-json
+public/kontekst/traer.json` skrives trærne fra laserdataene (x, bakke-y, z, høyde, kroneradius; ca. 2100
+stk.) til en egen fil. Veiene hentes slik:
+
+```bash
+curl -A kartbygger/1.0 -o gangveier.json --data-urlencode 'data=[out:json][timeout:170];way["highway"~"^(footway|cycleway|path|steps|track|bridleway)$"](63.4135,10.3825,63.4310,10.4222);out geom tags;' https://overpass-api.de/api/interpreter
+curl -o veier.json --data-urlencode 'data=[out:json][timeout:170];way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|service|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"](63.4135,10.3825,63.4310,10.4222);out geom tags;' https://overpass-api.de/api/interpreter
+```
 
 ## Koordinater
 

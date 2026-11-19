@@ -91,7 +91,6 @@ export const SHOTS: Shot[] = [
   { cat: 'move', opener: true, name: 'kran mot scenen', from: [-30, 14.8, 1], to: [14, 9.0, -1], look: [38, 3.5, 0], lookTo: [38, 5, 0], fov: 46, laser: true },
   { cat: 'move', opener: true, name: 'i publikum', from: [-4, 2.3, -7], to: [1, 2.3, 5], look: [36, 5, 0], fov: 62, shake: 0.04, laser: true },
   { cat: 'move', opener: true, name: 'vidvinkel ved frontgjerdet', from: [30.0, 1.5, -3.5], to: [30.0, 1.55, 3.5], look: [36, 6.5, 0], fov: 88, shake: 0.02 }, // i fotograf-gropa mellom gjerdet og scenen
-  { cat: 'move', name: 'fra trussen', from: [30.5, 12.4, 3], to: [29, 12.1, -3], look: [-30, 0, 0], fov: 60, laser: true },
   // sveiper langs siden og panorerer fra publikum til scenen: viser hvor stort det er
   { cat: 'move', opener: true, name: 'sveip langs siden', path: [[-30, 5, -15], [-8, 7.5, -13], [14, 6, -14]], look: [-4, 1, 0], lookTo: [32, 3.5, 0], fov: 62, bank: 0.6, ease: 'linear', laser: true },
   // bue foran scenen, i høyde med trussen nederst
@@ -115,6 +114,13 @@ export const SHOTS: Shot[] = [
   { cat: 'heli', name: 'helikopter lavere', look: [6, 6, 0], fov: 22, shake: 0.6, orbit: { r: 190, h: 85, sweep: 0.45 }, heli: true },
 ];
 
+// vinkler som ligner for mye på hverandre til å komme rett etter hverandre
+const NOT_AFTER: [string, string][] = [
+  ['miksebua', 'dolly-zoom'],
+  ['sirkel i publikum', 'opp fra publikum'],
+];
+const CLASH = SHOTS.map((a) => SHOTS.map((b) => NOT_AFTER.some(([x, y]) => (a.name === x && b.name === y) || (a.name === y && b.name === x))));
+
 // de myke banene (teltets koordinater), regnet ut én gang
 const CURVES = SHOTS.map((s) => (s.path ? new THREE.CatmullRomCurve3(s.path.map((v) => new THREE.Vector3(...v)), false, 'centripetal') : null));
 
@@ -130,6 +136,8 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
   let seed = 1 + Math.floor(Math.random() * 2147483645); // ny rekkefølge hver gang
   let rollS = 0;
   let opening = 0; // klipp igjen av åpningen
+  let first = false; // neste klipp er det første etter start()
+  let noStop = false; // åpningsklippene beveger seg jevnt helt til klippet (ingen myk stopp)
   let lastT = -1;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   // klippene brukeren har bladd i (◀ ▶)
@@ -145,7 +153,7 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
     if (!kind && opening > 0) {
       // åpningen: energiske bilder i bevegelse, ingen to like
       opening--;
-      const pool = SHOTS.map((_, i) => i).filter((i) => SHOTS[i].opener && i !== shot && !recent.includes(i));
+      const pool = SHOTS.map((_, i) => i).filter((i) => SHOTS[i].opener && i !== shot && !recent.includes(i) && !CLASH[shot][i]);
       if (pool.length) return pool[Math.floor(rnd() * pool.length)];
     }
     let cat: Cat | null = force ?? null;
@@ -169,13 +177,13 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
     }
     const ok = (i: number) => {
       const s = SHOTS[i];
-      if (i === shot) return false;
+      if (i === shot || CLASH[shot][i]) return false;
       if (kind === 'drop') return !!s.drop;
       if (kind === 'laser') return !!s.laser;
       return !s.dropOnly && s.cat === cat && !recent.includes(i);
     };
     let pool = SHOTS.map((_, i) => i).filter(ok);
-    if (!pool.length) pool = SHOTS.map((_, i) => i).filter((i) => i !== shot && !SHOTS[i].dropOnly && SHOTS[i].cat === cat);
+    if (!pool.length) pool = SHOTS.map((_, i) => i).filter((i) => i !== shot && !CLASH[shot][i] && !SHOTS[i].dropOnly && SHOTS[i].cat === cat);
     const total = pool.reduce((sum, i) => sum + (SHOTS[i].w ?? 1), 0);
     let r = rnd() * total;
     for (const i of pool) {
@@ -183,6 +191,14 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
       if (r <= 0) return i;
     }
     return pool[pool.length - 1] ?? 0;
+  };
+  /**
+   * Klippene skjer på 1-slaget, så klippet varer til første takt etter `len` slag. Bevegelsen strekkes til
+   * akkurat dit, så kameraet aldri står stille og venter på klippet.
+   */
+  const fitToBar = (beat: number) => {
+    const end = Math.ceil((beat + len - 0.5) / 4) * 4;
+    len = Math.max(2, end - beat);
   };
   const begin = (beat: number) => {
     start = beat;
@@ -198,6 +214,11 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
     const s = SHOTS[shot];
     // korte klipp: rolige bilder 1–2 takter, bevegelse 2–3 (helikopter og sirkler litt lenger); åpningen 2 takter
     len = s.len ?? (kind === 'drop' || opener ? 8 : s.heli ? 12 : s.orbit ? 8 : (s.cat === 'still' ? [4, 8, 8] : [8, 8, 12])[Math.floor(rnd() * 3)]);
+    // det aller første klippet (rett etter dronen i omvisningen) er kort
+    if (first) len = 3;
+    noStop = opener;
+    first = false;
+    fitToBar(beat);
     begin(beat);
     history.push(shot);
     if (history.length > 50) history.shift();
@@ -214,6 +235,10 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
   return {
     get name() {
       return SHOTS[shot].name;
+    },
+    /** Nummeret på kameravinkelen (1 = første i SHOTS), vist nede i hjørnet så de er lette å peke på. */
+    get number() {
+      return shot + 1;
     },
     /** Helikopterkamera akkurat nå (for vignett og «LIVE»-merking). */
     get heli() {
@@ -232,12 +257,15 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
         return;
       } else return;
       len = SHOTS[shot].len ?? 8;
+      noStop = false;
+      fitToBar(beat);
       begin(beat);
     },
     start(beat: number, camera: THREE.PerspectiveCamera) {
       baseFov = camera.fov;
       lastBar = Math.floor(beat / 4);
       opening = 3; // åpner med tre energiske bilder (f.eks. rett etter dronen i omvisningen)
+      first = true;
       cut(beat);
     },
     /** Setter objektivet tilbake når cinematic slås av. */
@@ -260,7 +288,7 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
       const lin = THREE.MathUtils.clamp((beat - start) / len, 0, 1);
       const smooth = THREE.MathUtils.smoothstep(lin, 0, 1);
       // standard: midt imellom, så kameraet allerede er i bevegelse når det klippes inn
-      const u = s.ease === 'linear' ? lin : s.ease === 'smooth' ? smooth : (lin + smooth) / 2;
+      const u = s.ease === 'linear' || noStop ? lin : s.ease === 'smooth' ? smooth : (lin + smooth) / 2;
       if (s.orbit) {
         const a = a0 + s.orbit.sweep * (s.orbit.from ? u : lin);
         const [cx, cz] = s.orbit.center ?? [0, 0];
