@@ -174,7 +174,7 @@ export function createUI(opts: UIOptions) {
       <div class="row">
         <button data-cine class="on-only" title="Kameraet klipper mellom vinkler i takt med musikken">Cinematic</button>
         <button data-pyro class="on-only pyro" title="Trykk for å fyre alle. Hold inne for å fyre annenhver."><i class="pyro-led" aria-hidden="true"></i><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.6 1c.3 2.2-.6 3.4-1.6 4.6C6 6.8 5 8 5 9.9 5 12.2 6.3 14 8 14s3-1.6 3-3.6c0-1.1-.4-2-1-2.8.1 1.1-.3 1.9-1 2.2.4-2.6-.3-5.6-.4-8.8Z"/></svg>Pyro</button>
-        <button data-pyro-mode class="on-only pyro-mode" role="switch" aria-checked="false" title="Bølge: hvert trykk på pyroknappen fyrer den neste i rekka, og holder man inne, går bølgen bortover og tilbake"><span class="thumb" aria-hidden="true"></span><span class="opt">Alle</span><span class="opt">Bølge</span></button>
+        <button data-pyro-mode class="on-only pyro-mode" aria-pressed="false" title="Bølge: hvert trykk på pyroknappen fyrer den neste i rekka, og holder man inne, går bølgen bortover og tilbake"><i class="pyro-led" aria-hidden="true"></i>Bølge</button>
       </div>
       <div class="row cine-only">
         <button data-cstep="-1" title="Forrige klipp">◀ Forrige</button>
@@ -235,7 +235,7 @@ export function createUI(opts: UIOptions) {
     let mode: 'alt' | 'chase' = 'alt';
     m.onclick = () => {
       mode = mode === 'alt' ? 'chase' : 'alt';
-      m.setAttribute('aria-checked', String(mode === 'chase'));
+      m.setAttribute('aria-pressed', String(mode === 'chase'));
       b.title = mode === 'chase' ? 'Trykk for å fyre den neste i rekka. Hold inne for å fyre én og én bortover og tilbake.' : 'Trykk for å fyre alle. Hold inne for å fyre annenhver.';
     };
     b.onpointerdown = (e) => {
