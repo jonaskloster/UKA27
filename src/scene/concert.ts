@@ -783,8 +783,10 @@ export function buildConcert(site: ConcertSite) {
     return Math.min(1.4, glowSum / flames.length);
   };
   // knappen: kort trykk = alle, hold inne = annenhver. I bølgemodus fyrer hvert trykk den neste i rekka langs
-  // scenekanten, og holder man inne, går bølgen videre bortover, snur i enden og går tilbake.
+  // scenekanten. Holder man inne, starter bølgen helt ytterst på den siden rekka var nærmest, går bortover,
+  // snur i enden og går tilbake.
   const CHASE = 0.09; // s mellom hver flammekaster i bølgen
+  const CHASE_HOLD = 0.2; // s knappen må holdes inne før det regnes som hold (kortere er et trykk)
   // ventilen står bare så lenge at toppen rekker helt opp (0,15 s), så hvert skudd er ferdig før det neste kommer;
   // det som slipper, brenner opp like fort som ellers (FLAME_REL)
   const CHASE_BURN = 0.15;
@@ -1107,7 +1109,7 @@ export function buildConcert(site: ConcertSite) {
         holdT = 0;
         if (mode === 'chase') {
           chaseNext();
-          nextAlt = CHASE;
+          nextAlt = CHASE_HOLD;
         } else {
           fireFlames(() => true, ALT);
           nextAlt = ALT;
@@ -1186,6 +1188,12 @@ export function buildConcert(site: ConcertSite) {
         holdT += dt;
         if (holdMode === 'chase') {
           while (holdT >= nextAlt) {
+            if (nextAlt === CHASE_HOLD) {
+              // holdt inne: bølgen starter i ytterste flammekaster på siden nærmest den som fyrte sist
+              const low = chaseK < (flames.length - 1) / 2;
+              chaseK = low ? -1 : flames.length;
+              chaseDir = low ? 1 : -1;
+            }
             chaseNext();
             nextAlt += CHASE;
           }

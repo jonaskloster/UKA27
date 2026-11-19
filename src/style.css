@@ -175,25 +175,24 @@ p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
 .row button.pyro.active .pyro-led { background: #fff; animation: none; }
 @keyframes pyro-armed { 0% { opacity: 1; } 50% { opacity: 0.25; } }
 @keyframes pyro-fire { from { background: #fff1d6; } to { background: #ff6a00; } }
-/* bryteren for bølgemodus: en skyvebryter på samme konsoll; knotten glir til høyre og sporet blir oransje når den er på */
+/* bryteren for pyromodus: hele boksen er bryteren, delt i «Alle» og «Bølge», og en oransje flate glir over
+   til den valgte halvdelen */
 .row button.pyro-mode {
-  flex: 0 0 auto; display: flex; align-items: center; gap: 7px; padding: 7px 10px;
-  background: #2c2925; color: #b8b0a3; border: 1px solid #1f1d1a;
-  font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; font-size: 10.5px;
-  user-select: none; -webkit-user-select: none;
+  flex: 1.5; position: relative; display: grid; grid-template-columns: 1fr 1fr; align-items: stretch; padding: 3px;
+  background: #1f1d1a; color: #8f877b; border: 1px solid #1f1d1a; border-bottom-width: 3px; border-bottom-color: #000;
+  font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; font-size: 10.5px;
+  user-select: none; -webkit-user-select: none; overflow: hidden;
 }
-.row button.pyro-mode:hover { background: #38342f; }
-.row button.pyro-mode .track {
-  position: relative; width: 26px; height: 14px; border-radius: 999px; background: #4a4540; transition: background 0.15s ease;
+.row button.pyro-mode:hover { background: #2c2925; }
+.row button.pyro-mode .opt { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; transition: color 0.15s ease; }
+.row button.pyro-mode .thumb {
+  position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 5px; background: #4a4540;
+  transition: transform 0.18s ease, background 0.18s ease;
 }
-.row button.pyro-mode .track i {
-  position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #d9d2c6;
-  transition: transform 0.15s ease, background 0.15s ease;
-}
-.row button.pyro-mode[aria-checked='true'] { color: #ff9a4a; }
-.row button.pyro-mode[aria-checked='true'] .track { background: #ff7a1a; }
-.row button.pyro-mode[aria-checked='true'] .track i { transform: translateX(12px); background: #fff; }
-@media (prefers-reduced-motion: reduce) { .row button.pyro-mode .track, .row button.pyro-mode .track i { transition: none; } }
+.row button.pyro-mode[aria-checked='false'] .opt:nth-of-type(2), .row button.pyro-mode[aria-checked='true'] .opt:nth-of-type(3) { color: #f4efe6; }
+.row button.pyro-mode[aria-checked='true'] .thumb { transform: translateX(100%); background: #ff6a00; }
+.row button.pyro-mode[aria-checked='true'] .opt:nth-of-type(3) { color: #1f1d1a; }
+@media (prefers-reduced-motion: reduce) { .row button.pyro-mode .thumb, .row button.pyro-mode .opt { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .row button.pyro .pyro-led, .row button.pyro.active { animation: none; } }
 .side:not(.concert-on) .on-only { display: none; }
 .small { font-size: 11.5px; margin-top: 6px; }
