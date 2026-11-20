@@ -4,7 +4,7 @@ import { mergeStatic } from './merge';
 import { muralGlass, stairTiles } from './rundhallenTex';
 
 /*
- * Gangen fra Rundhallen opp til Origo (Daglighallen på tegningene), i Storsalens lokale koordinater
+ * Ryttergangen fra Rundhallen opp til Origo (Daglighallen på tegningene), i Storsalens lokale koordinater
  * (bygges inn i Rundhallen-gruppa, så den også vises inne i Storsal-modus).
  *
  * Kilder:
@@ -16,7 +16,8 @@ import { muralGlass, stairTiles } from './rundhallenTex';
  *    slak trapp med dype trinn (ca. 0,8 m) og lave opptrinn opp til fløyens plan 1 (ca. +1,9–2,0),
  *    med skrått tak over som følger trappa.
  *  - Bilde: glassvegger med sandblåste, bakbelyste figurer på begge sider, trinn med grå og beige
- *    ruter og mørke trinnkanter, mørkt tak med downlights, og en grønn dør øverst.
+ *    ruter og mørke trinnkanter og mørkt tak med downlights. Øverst går gangen gjennom en stor, rund bue
+ *    i den tykke vestveggen inn til Origo (bildet fra enden av gangen; buen bygges i origo.ts).
  *
  * Geometrien bygges i gangens egen ramme (u på tvers, positiv mot nord/venstre; s langs aksen fra
  * Rundhallens sentrum; y = 0 på Rundhallens gulv) og roteres på plass.
@@ -26,6 +27,8 @@ import { muralGlass, stairTiles } from './rundhallenTex';
 const SAL_CX = -0.056;
 const SAL_CZ = 0.137;
 const SAL_Y = 5.5;
+/** Origo i salens lokale koordinater (verden = lokal + dette). */
+export const SAL_ORIGIN = { x: SAL_CX, y: SAL_Y, z: SAL_CZ };
 
 export const GANG = {
   width: 2.85, // innvendig, mellom glassveggene
@@ -35,7 +38,7 @@ export const GANG = {
   steps: 13,
   tread: 0.8,
   top: 2.0, // Origo og fløyens plan 1 (samme som nybyggets plan 1)
-  sEnd: 25.9, // endeveggen med den grønne døra
+  sEnd: 25.9, // der gangen går inn i buen til Origo
   headroom: 3.0,
 };
 
@@ -231,28 +234,7 @@ export function buildGangen(rWall: number): THREE.Group {
       }
   }
 
-  // ---------- endeveggen med den grønne døra ----------
-  {
-    const wall = new THREE.MeshStandardMaterial({ color: '#cfcac2', roughness: 0.85 });
-    const yC = ceilY(zEnd);
-    const dw = 1.9;
-    const dh = 2.25;
-    const t = 0.2;
-    const zw = zEnd + t / 2;
-    put(new THREE.BoxGeometry((W - dw) / 2 + 0.1, yC - top, t), wall, xS - 0.05 + ((W - dw) / 2 + 0.1) / 2, (top + yC) / 2, zw);
-    put(new THREE.BoxGeometry((W - dw) / 2 + 0.1, yC - top, t), wall, xN + 0.05 - ((W - dw) / 2 + 0.1) / 2, (top + yC) / 2, zw);
-    put(new THREE.BoxGeometry(dw, yC - top - dh, t), wall, xm, top + dh + (yC - top - dh) / 2, zw);
-    const green = new THREE.MeshStandardMaterial({ color: '#2f5847', roughness: 0.45, metalness: 0.15 });
-    const steel = new THREE.MeshStandardMaterial({ color: '#8d9196', roughness: 0.35, metalness: 0.7 });
-    const pane = new THREE.MeshStandardMaterial({ color: '#1d2a2f', roughness: 0.1, metalness: 0.4 });
-    put(new THREE.BoxGeometry(dw, dh, 0.06), steel, xm, top + dh / 2, zEnd + 0.04);
-    for (const s of [-1, 1]) {
-      const cx = xm + (s * dw) / 4;
-      put(new THREE.BoxGeometry(dw / 2 - 0.08, dh - 0.06, 0.05), green, cx, top + (dh - 0.06) / 2, zEnd);
-      put(new THREE.BoxGeometry(0.18, 1.1, 0.01), pane, cx + s * 0.18, top + 1.45, zEnd - 0.03);
-      put(new THREE.BoxGeometry(0.03, 0.4, 0.03), steel, xm + s * 0.12, top + 1.05, zEnd - 0.06); // håndtak
-    }
-  }
+  // Øverst ender gangen i den store buen inn til Origo (bygges med Origo i origo.ts).
 
   // ---------- lys ----------
   for (const z of [zStart + 0.5, (zStart + zTop) / 2, zTop + 0.3]) {

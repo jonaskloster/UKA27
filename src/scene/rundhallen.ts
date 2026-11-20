@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { glow } from './glow';
-import { buildGangen, gangOpening } from './gangen';
+import { buildGangen, gangOpening, SAL_ORIGIN } from './gangen';
+import { buildOrigo } from './origo';
 import { mergeStatic } from './merge';
 import { capitalTex, drapeTex, glassRodsTex, paleSlatsTex, rundbarenTex, signTex, starFloor, tuftTex } from './rundhallenTex';
 
@@ -631,8 +632,23 @@ export function buildRundhallen(): THREE.Group {
     G.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(p0, p1), 2, 0.025, 6), rail));
   }
 
-  // gangen fra Rundhallen opp til Origo (gangen.ts)
+  // Ryttergangen fra Rundhallen opp til Origo (gangen.ts), og Origo selv, så man ser gjennom buen
+  // øverst i Storsal-modus (ute vises Origo fra fløyen i stedet, se main.ts)
   root.add(buildGangen(RW));
+  {
+    const o = buildOrigo({
+      lights: {
+        at: [
+          [0.5, 32.8],
+          [7.5, 33.2],
+        ],
+        intensity: 16,
+      },
+    });
+    o.name = 'origo-sal';
+    o.position.set(-SAL_ORIGIN.x, -SAL_ORIGIN.y, -SAL_ORIGIN.z);
+    root.add(o);
+  }
 
   // ytterringens yttervegg rundt de lange trappene og foajeen (synlig gjennom åpningene når man står i
   // Rundhallen; ute dekkes den av rotundaens innervegg), opp til undersiden av galleriet

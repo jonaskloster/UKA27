@@ -15,8 +15,9 @@ import { instBoxes, instCyl, type Box } from './nbInterior';
  *  - Selskapssiden: går fra veggen mot rotunden (z ca. 8,4, GB plan 4; NB-tegningen dekker bare den
  *    østre delen) til Sangerhallen. Trappet bardisk, langbord, podium og buffet etter omrissene, to runde
  *    søyler, dansegulv og barøy i vestre del.
- *  - Knausgangen: to trapper fra hallen innenfor døra der gangen fra Rundhallen ender (plan 1, +2,0), opp
- *    hver sin vei til Knausgangen mellom Storsalens scene og Knaus (GB plan 1 og 2, NB plan 1 og 2).
+ *  - Knausgangen: to trapper fra hallen innenfor buen der Ryttergangen fra Rundhallen ender (plan 1, +2,0),
+ *    opp hver sin vei til Knausgangen mellom Storsalens scene og Knaus (GB plan 1 og 2, NB plan 1 og 2).
+ *    Trappene bygges med Origo (origo.ts); her ligger bare rekkverket rundt åpningene i plan 2.
  */
 
 /** Trappene i Knausgangen (verden): løpene langs x, åpningene i plan 2-platen over dem og hallen på plan 1. */
@@ -227,34 +228,16 @@ export function buildWingPlan2(floor: number, ceiling: number): THREE.Group {
       S.lamps.push([x, ceiling - 1.1, z, 0.45, 0.25]);
   }
 
-  // ---------- Knausgangen: trappene fra plan 1 ----------
+  // ---------- Knausgangen: rekkverk rundt trappeåpningene ----------
+  // Selve trappene fra plan 1 (fra hallen innenfor buen der Ryttergangen ender) bygges med Origo (origo.ts).
   {
     const KG = bins.knausgangen;
-    const { z0, z1, north, south, hall } = KNAUS_STAIRS;
-    const lower = 2.0; // plan 1 (Origo og hallen innenfor døra fra gangen)
-    const n = 26;
-    const rise = (floor - lower) / n;
-    for (const fl of [north, south]) {
-      const dir = Math.sign(fl.top - fl.bottom);
-      const tread = Math.abs(fl.top - fl.bottom) / n;
-      for (let k = 0; k < n; k++) {
-        const xa = fl.bottom + dir * k * tread;
-        const xb = xa + dir * tread;
-        box(KG.stone, Math.min(xa, xb), z0, Math.max(xa, xb), z1, lower, lower + (k + 1) * rise);
-      }
-      // håndløper langs den åpne siden (hver 2. trinn som en kort, skrå bit) og rekkverk i plan 2
-      for (let k = 0; k < n; k += 2) {
-        const xa = fl.bottom + dir * k * tread;
-        box(KG.rails, Math.min(xa, xa + dir * 2 * tread), z1 - 0.06, Math.max(xa, xa + dir * 2 * tread), z1, lower + (k + 1) * rise + 0.9, lower + (k + 1) * rise + 0.95);
-      }
-    }
-    for (const [x0, , x1, ] of KNAUS_STAIRS.openings) box(KG.rails, x0, z1 + 0.0, x1, z1 + 0.06, floor + 0.95, floor + 1.0);
-    for (const [x0, , x1, ] of KNAUS_STAIRS.openings) {
+    const { z1 } = KNAUS_STAIRS;
+    for (const [x0, , x1] of KNAUS_STAIRS.openings) box(KG.rails, x0, z1 + 0.0, x1, z1 + 0.06, floor + 0.95, floor + 1.0);
+    for (const [x0, , x1] of KNAUS_STAIRS.openings) {
       const inner = x0 > 0 ? x0 : x1; // den indre enden av åpningen (mot midten)
-      box(KG.rails, inner - 0.03, z0, inner + 0.03, z1, floor + 0.95, floor + 1.0);
+      box(KG.rails, inner - 0.03, KNAUS_STAIRS.z0, inner + 0.03, z1, floor + 0.95, floor + 1.0);
     }
-    // hallen på plan 1 innenfor døra fra gangen
-    box(KG.stone, hall[0], hall[1], hall[2], hall[3], lower - 0.02, lower + 0.015);
   }
 
   // ---------- materialer og grupper ----------

@@ -8,6 +8,7 @@ import { distToStreet } from '../data/streets';
 import { buildNewBuilding, NB_INSET, NB_LEVELS } from './newbuilding';
 import { GANG, gangToWorld, gangWallAt } from './gangen';
 import { buildWingInterior } from './wingInterior';
+import { ORIGO, ORIGO_DOORS } from './origo';
 import { buildWingPlan2, KNAUS_STAIRS } from './wingPlan2';
 import { buildVenueInteriors } from './venueInteriors';
 
@@ -982,6 +983,15 @@ function wing(m: Massing, M: Mats, rot: Massing | undefined) {
       // to små røde ornamenter mellom glasstårnet og første vinduskolonne
       const sd = slots[0] / 2;
       e.diamonds!.push({ s: sd, y: 7.0 }, { s: sd, y: 4.98 });
+    } else if (nz > 0.85) {
+      // østfasaden mot glassgården: fagene står med 3,45 m deling (NB plan 1), med Origos tre
+      // dobbeltdører i aksen til Ryttergangen og fagene på hver side (origo.ts)
+      const sOfX = (x: number) => ((x - a[0]) * len) / (b[0] - a[0]);
+      slots = [];
+      for (let x = ORIGO_DOORS[1] - 3.45 * 9; x < b[0]; x += 3.45) {
+        const s = sOfX(x);
+        if (s > 0.9 && s < len - 0.9) slots.push(s);
+      }
     } else {
       const count = Math.max(1, Math.floor((len - 1.6) / 2.75));
       const step = (len - 1.6) / count;
@@ -992,6 +1002,12 @@ function wing(m: Massing, M: Mats, rot: Massing | undefined) {
     }
     for (const s of slots) {
       e.openings.push({ s, y: 8.14, w: 1.2, h: 2.8, kind: 'rect', lit: rnd() < 0.65, cols: 2, rows: 3, transom: true, cap: true, balust: true });
+      const x = a[0] + ((b[0] - a[0]) * s) / len;
+      if (nz > 0.85 && ORIGO_DOORS.some((d) => Math.abs(d - x) < 0.3)) {
+        // dobbeltdør fra Origo ut i glassgården (plan 1, +2,0)
+        e.openings.push({ s, y: ORIGO.floor + 1.225, w: 1.7, h: 2.45, kind: 'rect', lit: true, cols: 2, rows: 3 });
+        continue;
+      }
       e.openings.push({ s, y: lyche ? 4.98 : 3.95, w: 1.1, h: 1.85, kind: 'rect', lit: rnd() < 0.55, cols: 3, rows: 4, sill: true });
       if (!south) e.openings.push({ s, y: 1.35, w: 1.0, h: 1.5, kind: 'rect', lit: rnd() < 0.25, cols: 2, rows: 2, sill: true });
     }

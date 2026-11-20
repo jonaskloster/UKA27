@@ -1288,7 +1288,7 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
     { name: 'Kransen', position: new THREE.Vector3(0, 1.7, -2.0), target: new THREE.Vector3(0, SAL.apex, 0) },
     { name: 'Scenen', position: new THREE.Vector3(2.2, 2.8, 10.8), target: new THREE.Vector3(0, 3.6, -8) },
     { name: 'Rundhallen', position: new THREE.Vector3(-0.9, -3.75, -9.4), target: new THREE.Vector3(0.1, -4.3, 2.5) }, // fra inngangen mot Rundbaren
-    { name: 'Gangen', position: gangPoint(0, -3.85, 12.4), target: gangPoint(0, -2.75, 25.5) },
+    { name: 'Ryttergangen', position: gangPoint(0, -3.85, 12.4), target: gangPoint(0, -2.75, 27.5) },
   ];
   // alt utenom Rundhallen-delen i én gruppe («salen»), slått sammen for færre tegnekall
   const salen = new THREE.Group();

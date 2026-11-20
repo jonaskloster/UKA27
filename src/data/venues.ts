@@ -170,10 +170,10 @@ export const VENUES: VenueDef[] = [
     name: 'Origo',
     kind: 'bar',
     where: 'Fløyen, plan 1 mot nybygget',
-    blurb: 'Det store rommet før nybygget, med bar, sofaer og sittegrupper. Gangen fra Rundhallen ender her.',
+    blurb: 'Den store, grønne hallen før nybygget, med kobbersøyler, bar i hjørnet og tre dobbeltdører til glassgården. Ryttergangen fra Rundhallen ender her i en stor bue.',
     footprint: { rect: [-9.45, 25.9, 14.7, 38.3] },
     floor: 2.0,
-    height: 3.2,
+    height: 2.16, // snittet går rett under bjelken over søylene (himlingen er 3,2 m)
     show: ['origo', 'knausgangen'],
     view: { az: 210, el: 38 },
   },
@@ -255,15 +255,15 @@ export const VENUES: VenueDef[] = [
   // ---------- foajeer og ganger ----------
   {
     id: 'gangen',
-    name: 'Gangen',
+    name: 'Ryttergangen',
     kind: 'foaje',
     where: 'Fra Rundhallen til Origo',
-    blurb: 'Den lange, slake trappa fra Rundhallen opp til Origo, mellom glassvegger med kunst.',
+    blurb: 'Den lange, slake trappa fra Rundhallen opp til Origo, mellom glassvegger med kunst, og gjennom en stor bue inn i Origo øverst.',
     footprint: { gang: true },
     floor: 0,
     height: 5.0,
     show: ['gangen', 'knausgangen'],
-    station: 'Gangen',
+    station: 'Ryttergangen',
     view: { az: 195, el: 42 },
   },
   // ---------- andre steder ----------

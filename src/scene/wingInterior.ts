@@ -2,16 +2,17 @@ import * as THREE from 'three';
 import plan from '../data/wing-plan1.json';
 import { glow } from './glow';
 import { instBoxes, instCyl, type Box } from './nbInterior';
+import { buildOrigo, ORIGO } from './origo';
 
 /*
  * Plan 1 i fløyen (den firkantede delen av gamle bygg), på samme nivå som nybyggets plan 1 (+2,0):
  * Origo (Daglighallen på tegningene) mot glassgården, Edgar Pub mot sør, og bryggeriet, kontorer,
  * lager, UD, Klubbstyrets hybel og trapperom i midten og mot nord.
  *
- * Vegger, gulvsoner (publikum/bakrom) og møblene i Origo er hentet ut av NB plan 1 med
- * tools/extract_wing1.py (bare avledet geometri i src/data/wing-plan1.json). Edgar har ingen møbler
- * på tegningen: den U-formede baren er lagt inn etter tegningen, bordene er skjønnsmessige.
- * Gangen fra Rundhallen opp hit ligger i gangen.ts.
+ * Vegger og gulvsoner (publikum/bakrom) er hentet ut av NB plan 1 med tools/extract_wing1.py (bare
+ * avledet geometri i src/data/wing-plan1.json). Edgar har ingen møbler på tegningen: den U-formede
+ * baren er lagt inn etter tegningen, bordene er skjønnsmessige. Origo er ryddet og bygges for seg i
+ * origo.ts (tegningsdataene brukes ikke der), Ryttergangen fra Rundhallen opp hit i gangen.ts.
  */
 
 interface Item {
@@ -86,7 +87,7 @@ export function buildWingInterior(floor: number, ceiling: number, edgarFloor = f
   floors.push({ k: 'public', x0: -17.3, z0: 10.7, x1: -10.2, z1: 14.5 });
   for (const f of floors)
     for (const [x0, z0, x1, z1, r] of splitRect(f.x0, f.z0, f.x1, f.z1))
-      (f.k === 'public' && r !== 'bakrom' ? bins[r].pub : bins.bakrom.back).push([(x0 + x1) / 2, floor + 0.01, (z0 + z1) / 2, x1 - x0, 0.02, z1 - z0]);
+      if (r !== 'origo') (f.k === 'public' && r !== 'bakrom' ? bins[r].pub : bins.bakrom.back).push([(x0 + x1) / 2, floor + 0.01, (z0 + z1) / 2, x1 - x0, 0.02, z1 - z0]);
 
   // ---------- vegger ----------
   const wallH = ceiling - y0;
@@ -96,14 +97,16 @@ export function buildWingInterior(floor: number, ceiling: number, edgarFloor = f
   const stairZone = (x: number, z: number) => x > -6.2 && x < 10.9 && z > 26.45 && z < 28.8;
   for (const [wx0, wz0, wx1, wz1] of wallRects.filter(([a, b, c, d]) => !stairZone((a + c) / 2, (b + d) / 2)))
     for (const [x0, z0, x1, z1, r] of splitRect(wx0, wz0, wx1, wz1)) {
+      if (r === 'origo') continue; // Origo har egne, ryddede vegger (origo.ts)
       const h = r === 'edgar' ? ceilE - y0 : wallH;
       bins[r].walls.push([(x0 + x1) / 2, y0 + h / 2, (z0 + z1) / 2, Math.max(0.05, x1 - x0), h, Math.max(0.05, z1 - z0)]);
     }
 
-  // ---------- Origo (Daglighallen): møbler fra tegningen ----------
+  // ---------- møbler fra tegningen (Origo har egne i origo.ts) ----------
   for (const it of data.items) {
     const cx = (it.x0 + it.x1) / 2;
     const cz = (it.z0 + it.z1) / 2;
+    if (regionOf(cx, cz) === 'origo') continue;
     const sx = it.x1 - it.x0;
     const sz = it.z1 - it.z0;
     const B = at(cx, cz);
@@ -129,14 +132,6 @@ export function buildWingInterior(floor: number, ceiling: number, edgarFloor = f
       }
     }
   }
-  // bakdisk og lyshylle bak baren i Origo
-  {
-    const O = bins.origo;
-    O.bars.push([-9.0, y0 + 0.45, 34.9, 0.5, 0.9, 5.0]);
-    O.barTops.push([-9.0, y0 + 0.92, 34.9, 0.55, 0.04, 5.05]);
-    O.glows.push([-9.17, y0 + 1.5, 34.9, 0.12, 0.04, 4.8], [-9.17, y0 + 1.95, 34.9, 0.12, 0.04, 4.8]);
-  }
-
   // ---------- Edgar Pub ----------
   {
     const E = bins.edgar;
@@ -170,7 +165,6 @@ export function buildWingInterior(floor: number, ceiling: number, edgarFloor = f
   }
 
   // ---------- himlingslys ----------
-  for (let x = -8.5; x <= 13; x += 3) for (let z = 30.5; z <= 37.5; z += 3) bins.origo.lamps.push([x, ceiling - 0.03, z, 0.18, 0.03]);
   for (let x = -16.5; x <= -11; x += 2.7) for (let z = 11.5; z <= 37; z += 3) bins.edgar.lamps.push([x, ceilE - 0.03, z, 0.18, 0.03]);
 
   // ---------- materialer og grupper per lokale ----------
@@ -188,10 +182,7 @@ export function buildWingInterior(floor: number, ceiling: number, edgarFloor = f
     lamp: glow(new THREE.MeshStandardMaterial({ color: '#fff6e6', emissive: '#ffe9c4' }), 0.6, 2.0),
   };
   const lights: Record<Region, [number, number][]> = {
-    origo: [
-      [2, 33],
-      [10, 34],
-    ],
+    origo: [], // lysene i Origo ligger i origo.ts
     edgar: [
       [-14, 16],
       [-14, 30],
@@ -228,6 +219,7 @@ export function buildWingInterior(floor: number, ceiling: number, edgarFloor = f
       l.position.set(x, (r === 'edgar' ? ceilE : ceiling) - 0.6, z);
       g.add(l);
     }
+    if (r === 'origo') g.add(buildOrigo({ floor, ceiling, upper: ORIGO.upper }));
     if (r === 'edgar') g.position.y = dyE;
     G.add(g);
   }

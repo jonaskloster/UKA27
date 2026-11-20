@@ -231,7 +231,7 @@ const salHemi = sal.group.getObjectsByProperty('type', 'HemisphereLight')[0];
 // --- Interiører per lokale --------------------------------------------------
 // Interiørene tegnes bare når de vises (Storsal-modus, snitt eller et valgt lokale), og lysene inne
 // bare i Storsal-modus. Ute er lysoppsettet dermed det samme om bygget er lukket eller åpent.
-const SAL_PARTS = ['salen', 'rundhallen-hall', 'bodegaen', 'trappene', 'gangen'];
+const SAL_PARTS = ['salen', 'rundhallen-hall', 'bodegaen', 'trappene', 'gangen', 'origo-sal'];
 const interiors = new Map<string, THREE.Object3D>();
 for (const name of SAL_PARTS) {
   const o = sal.group.getObjectByName(name);
@@ -247,7 +247,7 @@ for (const root of [sal.group, ...interiors.values()])
   root.traverse((o) => {
     if ((o as THREE.Light).isLight && o !== salHemi) interiorLights.add(o as THREE.Light);
   });
-// Lysene i Storsal-modus deles i salen og etasjen under (Rundhallen, Bodegaen, Gangen). Hvert punktlys
+// Lysene i Storsal-modus deles i salen og etasjen under (Rundhallen, Bodegaen, Ryttergangen). Hvert punktlys
 // regnes ut for hver piksel uansett hvor det står, så bare lysene på nivået kameraet ser på er på
 // (alle 19 samtidig ga ca. 30 ms GPU-tid per bilde på retinaskjerm; salen alene ca. 9 ms).
 const salLevelLights = { sal: [] as THREE.Light[], under: [] as THREE.Light[] };
@@ -820,7 +820,9 @@ function applyVisibility() {
         ? ute // teltet står åpent: innsiden synes gjennom portene hele tiden
         : inside
           ? SAL_PARTS.includes(name)
-          : ute && focus
+          : name === 'origo-sal'
+            ? false // kopien av Origo bak buen i Ryttergangen: ute vises Origo fra fløyen
+            : ute && focus
             ? focus.def.show.includes(name)
             : // Minglehallen synes gjennom glasset utenfra; de andre bare når bygget snittes
               (name === 'nybygg-plan1' && ute) || (full && !name.startsWith('bakrom'));
