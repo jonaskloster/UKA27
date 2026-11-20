@@ -74,6 +74,8 @@ export const SAL = {
 };
 
 const rad = (d: number) => (d * Math.PI) / 180;
+/** Midtgangstrappene ved utgangene: ekstra bredde mot utgangen, og rekkverkets tykkelse og høyde over trinnene. */
+export const EXIT_STAIR = { extra: 0.35, rail: 0.12, railH: 0.95 };
 const polar = (r: number, deg: number, y = 0) => new THREE.Vector3(r * Math.cos(rad(deg)), y, r * Math.sin(rad(deg)));
 
 /** Punkt i gangen opp til Origo (u på tvers, s langs aksen) i salens lokale koordinater. */
@@ -357,16 +359,39 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
     G.add(new THREE.Mesh(sector(rM, rM + 0.18, b0 + gM, b1 - gM, y1, y1 + 0.95), navy));
     G.add(new THREE.Mesh(sector(rM - 0.05, rM + 0.23, b0 + gM, b1 - gM, y1 + 0.95, y1 + 1.02), navyCap));
   }
-  // midtganger med tretrinn (to trinn per rad), bare der de grenser mot en amfiblokk
+  // midtganger med tretrinn (to trinn per rad), bare der de grenser mot en amfiblokk. Trappene ved
+  // utgangene ved siden av scenen er litt bredere og har et massivt, trappet rekkverk mot utgangen (bilde).
   const usedAisles = SAL.aisles.filter((a) => blocks.some(([b0, b1]) => a === b0 || a === b1 % 360));
+  const deg = 180 / Math.PI;
   for (const a of usedAisles) {
     const steps = SAL.rows * 2;
+    // utgangssida: +1 om utgangen ligger på større vinkler, −1 på mindre, 0 om trappa ligger mellom amfiblokker
+    const side = SAL.exits.some(([e0]) => e0 === a) ? 1 : SAL.exits.some(([, e1]) => e1 === a) ? -1 : 0;
+    // rekkverket trapper seg én gang per rad (to trinn), ikke for hvert trinn: start på hver kant
+    let railFrom = { r: 0, lo: 0, hi: 0, t: 0 };
     for (let j = 0; j < steps; j++) {
       const r = SAL.parapetR + (j * (SAL.R - 0.5 - SAL.parapetR)) / steps;
+      const rNext = j === steps - 1 ? SAL.R : SAL.parapetR + ((j + 1) * (SAL.R - 0.5 - SAL.parapetR)) / steps;
       const gd = gapDeg(r + 0.2);
-      const m = new THREE.Mesh(sector(r, SAL.R, a - gd, a + gd, 0, (SAL.gallery * (j + 1)) / steps), [wood, navy]);
+      const ex = side ? (EXIT_STAIR.extra / (r + 0.2)) * deg : 0;
+      const lo = a - gd - (side < 0 ? ex : 0);
+      const hi = a + gd + (side > 0 ? ex : 0);
+      const h = (SAL.gallery * (j + 1)) / steps;
+      const m = new THREE.Mesh(sector(r, SAL.R, lo, hi, 0, h), [wood, navy]);
       m.receiveShadow = true;
       G.add(m);
+      if (side && j % 2 === 0) railFrom = { r: j === 0 ? SAL.parapetR - 0.02 : r, lo, hi, t: (EXIT_STAIR.rail / (r + 0.2)) * deg };
+      if (side && j % 2 === 1) {
+        // rekkverket: en marineblå vegg fra gulvet som trapper seg med radene, ca. 0,95 m over det
+        // øverste trinnet i raden (fem kanter nedover)
+        // inntil det trinnet i raden som ligger lengst inn (kanten flytter seg litt med radien), så det ikke blir en sprekk
+        const { r: r0, t } = railFrom;
+        const h0 = Math.min(railFrom.hi, hi);
+        const l0 = Math.max(railFrom.lo, lo);
+        const rail = new THREE.Mesh(sector(r0, rNext, side > 0 ? h0 : l0 - t, side > 0 ? h0 + t : l0, 0, h + EXIT_STAIR.railH), [navyCap, navy]);
+        rail.castShadow = rail.receiveShadow = true;
+        G.add(rail);
+      }
     }
   }
   // hovedinngangen fra vest: trinn ned fra gulvet, gang ut under det tekniske båset
@@ -802,10 +827,12 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
     const soffit = new THREE.Mesh(sector(SAL.R - 0.25, ro, gA0, gA1, SAL.corniceTop, SAL.corniceTop + 0.15), cream);
     G.add(soffit);
     G.add(arcWall(ro, gA0, gA1, SAL.gallery, SAL.corniceTop, wallMat));
+    // endeveggene der galleriet slutter ved scenen: svarte, så de ikke skiller seg ut
+    const endWall = mat('#111114', { roughness: 0.9 });
     for (const a of [gA0, gA1]) {
       const p0 = polar(SAL.R, a);
       const p1 = polar(ro, a);
-      const w = wallSeg([p0.x, p0.z], [p1.x, p1.z], SAL.gallery, SAL.corniceTop, mat('#d9cdbd', { roughness: 0.9 }), 0.25);
+      const w = wallSeg([p0.x, p0.z], [p1.x, p1.z], SAL.gallery, SAL.corniceTop, endWall, 0.25);
       G.add(w);
     }
     // monogramvinduene i rotundaens yttervegg (samme kolonner som utvendig, der fløyen ikke dekker)

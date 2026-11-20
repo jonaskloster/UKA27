@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beamGeometry, beamMaterial } from './beams';
 import { mergeStatic } from './merge';
-import { portalAngle, SAL, sideWallPts, sideWallR, type SalRig } from './storsalen';
+import { EXIT_STAIR, portalAngle, SAL, sideWallPts, sideWallR, type SalRig } from './storsalen';
 
 /*
  * UKErevyen i Storsalen: scenografien slik den var bygd under en tidligere UKE, lagt oppå salen. Bare
@@ -294,8 +294,12 @@ function swag(width: number, drop: number, m: THREE.Material) {
 const STAGE_Y = SAL.stageHeight;
 /** Innerkanten (mot salen) på trappene og platåene. */
 const STEP_R = 9.3;
-/** Platået over utgangsdøra (nordsiden; sørsiden er speilet): vinkler, toppen og bakkanten. */
-const PLAT = { a0: 18, a1: 38, y: 2.8, under: 2.55, rOut: 11.15 };
+/**
+ * Platået over utgangsdøra (nordsiden; sørsiden er speilet): vinkler, toppen og bakkanten. Det begynner
+ * inntil det massive rekkverket på midtgangstrappa, og bæres av en massiv støtte inn mot trappa
+ * (fra `solid` til trappa), så døra står fri.
+ */
+const PLAT = { a1: 38, y: 2.8, under: 2.55, rOut: 11.15, solid: 34.6 };
 /** Der trappa møter scenen: ca. 1 m lenger inn på scenen enn det første utkastet, så trinnene blir dype. */
 const A_END = 53.8;
 const STEPS = 4;
@@ -460,16 +464,20 @@ function buildStageAndStairs(m: Common) {
       G.add(st);
     }
     // platået over døra, båret av slanke stolper (dørene og utgangsskiltet står fri under)
-    const plat = new THREE.Mesh(prism(fl([...arcPts(STEP_R + REC, PLAT.a0, PLAT.a1), polar(PLAT.rOut, PLAT.a1), polar(PLAT.rOut, PLAT.a0)]), PLAT.under, PLAT.y), [m.stageTop, m.stageSide]);
+    // platået begynner inntil rekkverket på midtgangstrappa (17° i nord, 154° i sør: ikke helt speilet)
+    const aisle = sgn > 0 ? SAL.exits[0][0] : 2 * AXIS - SAL.exits[1][1];
+    const aStart = (r: number) => aisle + ((0.45 + EXIT_STAIR.extra + EXIT_STAIR.rail) / (r + 0.2)) * (180 / Math.PI) + 0.05;
+    const a0 = aStart(STEP_R + REC);
+    const plat = new THREE.Mesh(prism(fl([...arcPts(STEP_R + REC, a0, PLAT.a1), polar(PLAT.rOut, PLAT.a1), polar(PLAT.rOut, aStart(PLAT.rOut))]), PLAT.under, PLAT.y), [m.stageTop, m.stageSide]);
     plat.castShadow = plat.receiveShadow = true;
     G.add(plat);
-    for (const a of [19, 22.6, 35.4, 37.4]) {
-      for (const r of [STEP_R + 0.12, PLAT.rOut - 0.12]) {
-        const p = f(polar(r, a));
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, PLAT.under, 0.09), m.black);
-        post.position.set(p[0], PLAT.under / 2, p[1]);
-        G.add(post);
-      }
+    // massiv støtte under platået inn mot trappa, med scenefronten nederst
+    {
+      const pts: P[] = [...arcPts(STEP_R + REC, PLAT.solid, PLAT.a1), polar(PLAT.rOut, PLAT.a1), polar(PLAT.rOut, PLAT.solid)];
+      const sup = new THREE.Mesh(prism(fl(pts), 0, PLAT.under), [m.stageTop, m.stageSide]);
+      sup.castShadow = sup.receiveShadow = true;
+      G.add(sup);
+      G.add(ribbon(fl(arcPts(STEP_R + REC, PLAT.solid, PLAT.a1)), 0, STAGE_Y, m.fascia, 0.004));
     }
     // fronten: scenefronten med de rosa lysene under trappa, så ett bånd per trinnhøyde (trinnene er
     // stablet, så hvert bånd går fra platået ut til der trinnet slutter), med en lys kant (nesen) øverst
@@ -486,8 +494,8 @@ function buildStageAndStairs(m: Common) {
       G.add(ribbon(fl(arcPts(STEP_R + REC, PLAT.a1, aEnd)), y0, y1 - NOSE, m.riser, 0.004));
       lip(PLAT.a1, aEnd, y1);
     }
-    G.add(ribbon(fl(arcPts(STEP_R + REC, PLAT.a0, PLAT.a1)), PLAT.under, PLAT.y - NOSE, m.riser, 0.004));
-    lip(PLAT.a0, PLAT.a1, PLAT.y);
+    G.add(ribbon(fl(arcPts(STEP_R + REC, a0, PLAT.a1)), PLAT.under, PLAT.y - NOSE, m.riser, 0.004));
+    lip(a0, PLAT.a1, PLAT.y);
   }
   return G;
 }

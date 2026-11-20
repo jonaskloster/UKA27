@@ -145,7 +145,7 @@ export function buildStorsalKonsert(rig: SalRig, roomLights: THREE.Object3D | nu
   // gulvet: hele sirkelen innenfor amfiet, fram mot scenekanten og ut i utgangene ved siden av scenen
   {
     // foran scenen står folk helt fram til barrikadene (fotografgrava bak dem er tom)
-    const maxR = (a: number) => (within(a, PIT.a0 - 1, PIT.a1 + 1) ? PIT.r - 0.4 : within(a, 19, 39) || within(a, 130, 152) ? 9.6 : SAL.parapetR - 0.35);
+    const maxR = (a: number) => (within(a, PIT.a0 - 1, PIT.a1 + 1) ? PIT.r - 0.4 : within(a, 25, 39) || within(a, 130, 145.5) ? 9.6 : SAL.parapetR - 0.35);
     for (let x = -SAL.R; x <= SAL.R; ) {
       for (let z = -SAL.R; z <= SAL.R; ) {
         const front = Math.hypot(x - stagePoint.x, z - stagePoint.z);
