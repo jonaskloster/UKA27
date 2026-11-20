@@ -23,8 +23,8 @@ import type { Drive } from './concert';
  * miksebua.
  */
 
-type V = [number, number, number];
-interface Shot {
+export type V = [number, number, number];
+export interface Shot {
   name: string;
   /** Rett bevegelse fra `from` til `to`, eller en myk bane gjennom `path`. */
   from?: V;
@@ -60,12 +60,13 @@ interface Shot {
   cat: Cat;
 }
 
-type Cat = 'still' | 'move' | 'fpv' | 'heli';
+export type Cat = 'still' | 'move' | 'fpv' | 'heli';
 /**
  * Balansen i klippingen: hvor stor del av klippene som er av hver type, og hvor mange klipp det må gå før
  * samme type kan komme igjen (fpv og helikopter er sjeldne krydder, rolige og bevegelige bilder veksler).
  */
-const MIX: Record<Cat, { share: number; gap: number }> = {
+export type Mix = Record<Cat, { share: number; gap: number }>;
+const MIX: Mix = {
   still: { share: 0.27, gap: 0 },
   move: { share: 0.5, gap: 0 },
   fpv: { share: 0.13, gap: 4 },
@@ -119,13 +120,27 @@ const NOT_AFTER: [string, string][] = [
   ['miksebua', 'dolly-zoom'],
   ['sirkel i publikum', 'opp fra publikum'],
 ];
-const CLASH = SHOTS.map((a) => SHOTS.map((b) => NOT_AFTER.some(([x, y]) => (a.name === x && b.name === y) || (a.name === y && b.name === x))));
 
-// de myke banene (teltets koordinater), regnet ut én gang
-const CURVES = SHOTS.map((s) => (s.path ? new THREE.CatmullRomCurve3(s.path.map((v) => new THREE.Vector3(...v)), false, 'centripetal') : null));
+/** Et sett med kameravinkler for et sted: vinklene, balansen mellom typene og par som ikke skal komme etter hverandre. */
+export interface CineSet {
+  shots: Shot[];
+  mix: Mix;
+  notAfter?: [string, string][];
+}
+/** Vinklene i Dødens dal (teltets koordinater). */
+export const DAL_CINE: CineSet = { shots: SHOTS, mix: MIX, notAfter: NOT_AFTER };
 
-/** `toWorld` regner fra teltets koordinater til verden (teltet er flyttet og dreid, se dodensDal.ts). */
-export function createCinematic(toWorld: (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3) {
+/**
+ * `toWorld` regner fra stedets koordinater til verden (teltet er flyttet og dreid, se dodensDal.ts; Storsalen
+ * har sine egne lokale koordinater). `set` er vinklene for stedet.
+ */
+export function createCinematic(toWorld: (x: number, y: number, z: number, out: THREE.Vector3) => THREE.Vector3, set: CineSet = DAL_CINE) {
+  const SHOTS = set.shots;
+  const MIX = set.mix;
+  const notAfter = set.notAfter ?? [];
+  const CLASH = SHOTS.map((a) => SHOTS.map((b) => notAfter.some(([x, y]) => (a.name === x && b.name === y) || (a.name === y && b.name === x))));
+  // de myke banene, regnet ut én gang
+  const CURVES = SHOTS.map((s) => (s.path ? new THREE.CatmullRomCurve3(s.path.map((v) => new THREE.Vector3(...v)), false, 'centripetal') : null));
   let shot = 0;
   let start = 0;
   let len = 8;
@@ -160,6 +175,7 @@ export function createCinematic(toWorld: (x: number, y: number, z: number, out: 
     if (!kind && !cat) {
       const last2 = history.slice(-2).map((i) => SHOTS[i].cat);
       const allowed = (Object.keys(MIX) as Cat[]).filter((c) => {
+        if (MIX[c].share <= 0) return false; // typen finnes ikke her (f.eks. helikopter inne i Storsalen)
         if (c === 'heli' && !calm) return false; // helikopteret bare i rolige partier, aldri på toppene
         if (last2.length === 2 && last2[0] === c && last2[1] === c) return false;
         const g = MIX[c].gap;

@@ -169,6 +169,8 @@ export function buildOctoRig(o: OctoRigOptions): THREE.Group {
   const headGeo = new THREE.CylinderGeometry(0.135, 0.11, 0.36, 18);
   const bezelGeo = new THREE.TorusGeometry(0.115, 0.018, 6, 20);
   const lensGeo = new THREE.CircleGeometry(0.105, 20);
+  // åket (pan) og hodet (tilt) til hver lampe: slås ikke sammen med resten, så konsertmodusen kan styre dem
+  const movers: THREE.Group[] = [];
   const barGeo = new THREE.BoxGeometry(0.05, 0.015, w + 0.12);
   const clampGeo = new THREE.BoxGeometry(0.07, 0.07, 0.05);
   o.heads.forEach(([k, t], idx) => {
@@ -223,6 +225,8 @@ export function buildOctoRig(o: OctoRigOptions): THREE.Group {
     lens.position.y = -0.165;
     head.add(lens);
     yoke.add(head);
+    yoke.userData.mover = { head, lens };
+    movers.push(yoke);
     G.add(yoke);
     // strøm/DMX fra lampebasen i en løkke opp til trussen
     const back = new THREE.Vector3(Math.cos(rad(phi + 90)), 0, Math.sin(rad(phi + 90)));
@@ -253,5 +257,6 @@ export function buildOctoRig(o: OctoRigOptions): THREE.Group {
   }
 
   G.add(chords.mesh(black, 8), braces.mesh(black, 5), cables.mesh(rubber, 5), chain.mesh(steel, 4), slings.mesh(rubber, 5));
+  G.userData.movers = movers;
   return G;
 }

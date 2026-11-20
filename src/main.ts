@@ -13,9 +13,12 @@ const tmpLocal = new THREE.Vector3();
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildStreets } from './scene/streets';
 import { Aftermovie } from './scene/aftermovie';
+import { buildStorsalKonsert } from './scene/storsalKonsert';
+import { buildRevyer, REVYER } from './scene/revy';
 import { prepareMapRoads, texturePlate } from './scene/kartVeier';
 import { buildParkTrees } from './scene/parkTraer';
 import { createCinematic } from './scene/cinematic';
+import { SAL_CINE } from './scene/storsalCine';
 import { createTour } from './scene/tour';
 import { buildSigns } from './scene/signs';
 import { buildSkybeams } from './scene/skybeams';
@@ -53,6 +56,12 @@ const sal = buildStorsalen();
 sal.group.position.copy(salCenter);
 scene.add(sal.group);
 sal.group.updateMatrixWorld(true);
+// konsertmodus i Storsalen (se storsalKonsert.ts): ligger i «salen», så den bare vises når salen vises
+const salKonsert = buildStorsalKonsert(sal.rig, sal.group.getObjectByName('storsalen-lys') ?? null, sal.stations);
+sal.group.getObjectByName('salen')!.add(salKonsert.group);
+// UKErevyene (se revy.ts): kulissene fra tidligere UKEr, lagt oppå scenen
+const revy = buildRevyer(sal.rig);
+sal.group.getObjectByName('salen')!.add(revy.group);
 
 const exterior = buildExterior(building);
 scene.add(exterior.group);
@@ -435,15 +444,24 @@ const CONCERT_VIEWS: { name: string; v: [number, number, number, number, number,
   { name: 'Bakerst i teltet', v: [-38, 9.5, 13, 30, 3.5, -2] },
 ];
 // cinematic: kameraet klipper mellom vinkler på takten (se cinematic.ts); avbrytes når brukeren drar
-const cine = createCinematic(dalToWorld);
+// I Storsalen brukes egne vinkler (storsalCine.ts) i salens lokale koordinater.
+const dalCine = createCinematic(dalToWorld);
+const salCine = createCinematic((x, y, z, out) => sal.group.localToWorld(out.set(x, y, z)), SAL_CINE);
+/** Cinematic-kameraet og takten for konserten som går (Storsalen eller Dødens dal). */
+const cineFor = () => (salConcertOn ? { c: salCine, d: salKonsert.drive } : { c: dalCine, d: dal.concert.drive });
+let cine = dalCine;
 let cineOn = false;
 function setCinematic(on: boolean) {
-  on = on && concertOn;
+  on = on && (concertOn || salConcertOn);
   if (cineOn && !on) cine.stop(camera);
   cineOn = on;
   controls.enabled = !on;
   fly.active = false;
-  if (on) cine.start(dal.concert.drive?.beat ?? 0, camera);
+  if (on) {
+    const f = cineFor();
+    cine = f.c;
+    cine.start(f.d?.beat ?? 0, camera);
+  }
   ui.setCinematic(on);
 }
 renderer.domElement.addEventListener('pointerdown', () => {
@@ -463,6 +481,10 @@ let movieOn = false;
 let moviePyro = false;
 movie.video.addEventListener('ended', () => {
   movieOn = false;
+  if (salConcertOn) {
+    salKonsert.setScreen(null);
+    salKonsert.end(); // showlyset slukkes og salslyset kommer på
+  }
   dal.concert.setScreen(null);
   dal.concert.end(); // blinderne toner ned, UKA-logoen på skjermene og salslyset på
 });
@@ -488,6 +510,49 @@ function stopMovie() {
   movieOn = false;
   videoTimer = false;
   dal.concert.setScreen(null);
+}
+
+// --- Konsertmodus i Storsalen ----------------------------------------------
+// Fullt hus, lysriggen i drift og video på lerretene. Foreløpig med aftermovien fra Dødens dal som testvideo.
+let salConcertOn = false;
+async function startSalConcert() {
+  if (mode !== 'storsalen' || salConcertOn) return;
+  salConcertOn = true;
+  revy.suspend(true); // konserten bruker den vanlige scenen
+  salKonsert.setOn(true);
+  ui.setSalConcert(true);
+  goStation(sal.stations.findIndex((s) => s.name === 'Teknikken'));
+  if (!movie.loaded) {
+    const ok = await fetch('/aftermovie.mp4', { method: 'HEAD' })
+      .then((r) => r.ok && (r.headers.get('content-type') ?? '').startsWith('video'))
+      .catch(() => false);
+    if (ok) movie.load('/aftermovie.mp4');
+  }
+  if (!salConcertOn || !movie.loaded) return; // uten video går konserten på demo-takten
+  movieOn = true;
+  salKonsert.setScreen(movie.texture);
+  movie.video.currentTime = 0;
+  await movie.play().catch(() => {});
+}
+function stopSalConcert() {
+  if (!salConcertOn) return;
+  setCinematic(false);
+  salConcertOn = false;
+  stopMovie();
+  salKonsert.setOn(false);
+  revy.suspend(false); // etter konserten: revyen tilbake (teppet opp igjen)
+  applyLook();
+  ui.setSalConcert(false);
+}
+
+// --- UKErevyen i Storsalen ------------------------------------------------
+/** Bygg scenen som under en tidligere UKE (eller den vanlige salen med null). Stopper konserten. */
+function setRevy(id: string | null) {
+  stopSalConcert();
+  revy.set(id);
+  ui.setRevy(revy.current);
+  if (mode !== 'storsalen') setMode('storsalen');
+  if (revy.current) goStation(sal.stations.findIndex((s) => s.name === 'Gulvet'));
 }
 
 // --- Omvisning: UKA-logo, FPV forbi Trafon og Samfundet, drone til Dødens dal og inn i teltet på droppet (se tour.ts) ---
@@ -905,6 +970,7 @@ function goStation(i: number) {
 }
 
 function setMode(m: Mode) {
+  if (m !== 'storsalen') stopSalConcert();
   if (m !== 'ute') place = 'samfundet';
   if (m !== 'ute') dropFocus();
   setHoverVenue(null);
@@ -958,6 +1024,9 @@ const ui = createUI({
   // «Start konsert» starter aftermovien fra begynnelsen (konserten går uten video hvis fila mangler)
   onConcert: (on) => (on ? void startMovie() : setConcert(false)),
   onConcertView: (i) => concertView(i),
+  onSalConcert: (on) => (on ? void startSalConcert() : stopSalConcert()),
+  revyer: REVYER,
+  onRevy: (id) => setRevy(id),
   onMovieFile: (f) => {
     if (place !== 'dodensdal') return;
     movie.load(f);
@@ -968,7 +1037,7 @@ const ui = createUI({
   onTour: () => (tourOn ? stopTour() : void startTour()),
   onCineStep: (dir) => {
     if (!cineOn) setCinematic(true);
-    cine.step(dir, dal.concert.drive?.beat ?? 0);
+    cine.step(dir, cineFor().d?.beat ?? 0);
   },
   onVenue: focusVenue,
   onVenueHover: setHoverVenue,
@@ -1138,11 +1207,17 @@ setMode('ute');
     nightLights.visible = false;
     scene.fog = null;
     scene.environment = envs.room;
+    // konserten i Storsalen i drift, så publikum, strålene og lampene er kompilert
+    salKonsert.setOn(true);
+    salKonsert.update(46.5);
+    revy.warm(true);
   };
   const restore = () => {
     mode = 'ute';
     place = 'samfundet';
     if (!concertOn) dal.concert.setOn(false);
+    if (!salConcertOn) salKonsert.setOn(false);
+    revy.warm(false);
     scene.fog = fog;
     scene.environment = env;
     outLights.visible = true;
@@ -1217,13 +1292,19 @@ renderer.setAnimationLoop(() => {
   updateXray(dt);
   sky.update(dt, clock.elapsedTime);
   if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
+  if (salConcertOn) {
+    salKonsert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
+    // miljølyset (refleksjonene) i salen dimmes med salslyset
+    scene.environmentIntensity = 0.22 * (0.12 + 0.88 * salKonsert.house);
+    if (movieOn || movie.crowdOn) movie.setListener(true, 0);
+  }
   // pyro holdt inne på utvalgte dropp i aftermovien (data/aftermovie.json)
   const hold = concertOn && movieOn && movie.pyroHold;
   if (hold !== moviePyro) {
     dal.concert.pyroHold((moviePyro = hold));
   }
   if (concertOn && movieOn && movie.pyroShot) dal.concert.fire('pyro'); // alle fyrer på tidene i «pyro_alle»
-  const cd = dal.concert.drive;
+  const cd = cineFor().d;
   if (tourOn) {
     const f = tour.update(dt, movieOn && movie.playing ? movie.video.currentTime : null, camera, controls.target);
     ui.setTourFrame(f);
@@ -1251,7 +1332,7 @@ renderer.setAnimationLoop(() => {
     ui.setCredit(movieOn && movie.playing && ((t > t0 && t < t0 + 8) || (d > 20 && t > d - 9 && t < d - 0.5)));
   }
   // lyden fra aftermovien: klar inne i teltet, dempet og svakere utenfor
-  if (movieOn || movie.crowdOn) {
+  if ((movieOn || movie.crowdOn) && !salConcertOn) {
     const lp = worldToDal(camera.position, tmpLocal);
     const t = SITE.tent;
     const inside = lp.x > t.x0 && lp.x < t.x1 && lp.z > t.z0 && lp.z < t.z1 && lp.y < t.ridge;
@@ -1272,7 +1353,7 @@ renderer.setAnimationLoop(() => {
     scene.fog.far = scene.fog.near + 1000;
   }
   if (mode === 'storsalen') {
-    clampInside();
+    if (!cineOn) clampInside(); // cinematic går også ut på galleriet og bak portalen
     const under = lookingUnder();
     if (under !== salUnder) setSalLevel(under);
   }
@@ -1281,4 +1362,4 @@ renderer.setAnimationLoop(() => {
 });
 
 // Feilsøking i dev: window.__samf
-if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, setCinematic, cine, tour, startTour, stopTour } });
+if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, setCinematic, dalCine, salCine, tour, startTour, stopTour } });

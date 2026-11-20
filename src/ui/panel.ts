@@ -50,6 +50,12 @@ interface UIOptions {
   /** Kameravinkler i Dødens dal (indeks i `dalViews`). */
   dalViews: string[];
   onConcertView(i: number): void;
+  /** Konsertmodus i Storsalen: start (true) eller stopp. */
+  onSalConcert(on: boolean): void;
+  /** Revyene som kan velges i Storsalen (scenen bygges som under den UKA). */
+  revyer: { id: string; name: string; uka: string }[];
+  /** Vis en revy, eller den vanlige salen (null). */
+  onRevy(id: string | null): void;
   onMovieFile(f: File): void;
   /**
    * Pyroknappen trykkes ned (true) eller slippes (false). `mode` er bryteren ved siden av: annenhver (`alt`)
@@ -157,6 +163,21 @@ export function createUI(opts: UIOptions) {
         </details>
       </div>
       <div data-for="storsalen">
+        <h2>UKErevyen</h2>
+        <p class="muted revy-hint">Velg en revy for å se scenen slik den var bygd den UKA.</p>
+        <div class="stations revyer">
+          <button data-revy="" class="active">Vanlig sal</button>
+          ${opts.revyer.map((r) => `<button data-revy="${esc(r.id)}">${esc(r.name)} <small>${esc(r.uka)}</small></button>`).join('')}
+        </div>
+        <h2>Konsert</h2>
+        <button class="big" data-sal-concert>▶ Start konsert</button>
+        <div class="row sal-on-only">
+          <button data-cine title="Kameraet klipper mellom vinkler i takt med musikken">Cinematic</button>
+        </div>
+        <div class="row cine-only sal-on-only">
+          <button data-cstep="-1" title="Forrige klipp">◀ Forrige</button>
+          <button data-cstep="1" title="Neste klipp">Neste ▶</button>
+        </div>
         <h2>Kamera</h2>
         <div class="stations">${opts.stations.map((s, i) => `<button data-station="${i}">${esc(s)}</button>`).join('')}</div>
         <h2>Synlighetsflater</h2>
@@ -232,6 +253,13 @@ export function createUI(opts: UIOptions) {
   cut.oninput = () => opts.onCut(Number(cut.value) / 1000);
   side.querySelectorAll<HTMLButtonElement>('[data-cut]').forEach((b) => (b.onclick = () => opts.onCutFloor(b.dataset.cut || null)));
 
+  // konserten i Storsalen
+  let salConcertOn = false;
+  const salConcertBtn = side.querySelector<HTMLButtonElement>('[data-sal-concert]')!;
+  salConcertBtn.onclick = () => opts.onSalConcert(!salConcertOn);
+  // revyene
+  side.querySelectorAll<HTMLButtonElement>('[data-revy]').forEach((b) => (b.onclick = () => opts.onRevy(b.dataset.revy || null)));
+
   // konserten i Dødens dal
   let concertOn = false;
   side.querySelector<HTMLButtonElement>('[data-concert]')!.onclick = () => opts.onConcert(!concertOn);
@@ -257,7 +285,7 @@ export function createUI(opts: UIOptions) {
     b.onpointerup = up;
     b.onpointercancel = up;
   }
-  side.querySelector<HTMLButtonElement>('[data-cine]')!.onclick = () => opts.onCinematic();
+  side.querySelectorAll<HTMLButtonElement>('[data-cine]').forEach((b) => (b.onclick = () => opts.onCinematic()));
   side.querySelector<HTMLButtonElement>('[data-tour]')!.onclick = () => opts.onTour();
   // fullskjerm: starter omvisningen i fullskjerm (hele siden, så overlegget og panelet følger med)
   side.querySelector<HTMLButtonElement>('[data-tour-fs]')!.onclick = () => {
@@ -390,6 +418,16 @@ export function createUI(opts: UIOptions) {
     setLook(night: boolean) {
       side.querySelectorAll<HTMLButtonElement>('[data-look]').forEach((b) => b.setAttribute('aria-selected', String((b.dataset.look === 'night') === night)));
     },
+    /** Revyen som står i salen (null = vanlig sal). */
+    setRevy(id: string | null) {
+      side.querySelectorAll<HTMLButtonElement>('[data-revy]').forEach((b) => b.classList.toggle('active', (b.dataset.revy || null) === id));
+    },
+    /** Konserten i Storsalen (knappen i Storsal-panelet). */
+    setSalConcert(on: boolean) {
+      salConcertOn = on;
+      side.classList.toggle('sal-concert-on', on);
+      salConcertBtn.textContent = on ? '■ Stopp konsert' : '▶ Start konsert';
+    },
     /** Konsertens tilstand (knappene i Dødens dal-panelet). */
     setConcert(_visible: boolean, on: boolean) {
       concertOn = on;
@@ -440,9 +478,10 @@ export function createUI(opts: UIOptions) {
     /** Cinematic-knappens tilstand. */
     setCinematic(on: boolean) {
       side.classList.toggle('cine-on', on);
-      const b = side.querySelector('[data-cine]')!;
-      b.classList.toggle('active', on);
-      b.textContent = on ? 'Cinematic ●' : 'Cinematic';
+      side.querySelectorAll('[data-cine]').forEach((b) => {
+        b.classList.toggle('active', on);
+        b.textContent = on ? 'Cinematic ●' : 'Cinematic';
+      });
     },
     /** Credit for aftermovien nede til høyre (tones inn og ut). */
     setCredit(on: boolean) {

@@ -28,7 +28,7 @@ const BPM = 128;
 const CO2_ON = false;
 const SECTION = 16; // slag per del (mønster, farge og visual skifter)
 const PALETTE = ['#ff2638', '#ff3fd2', '#3a6bff', '#ffb02e', '#2ff0ff', '#a24bff'].map((c) => new THREE.Color(c));
-const CLOTHES = ['#1b1c20', '#2a2d33', '#3a3f47', '#47362d', '#5b1f24', '#1f3150', '#6d6a64', '#2c3b2a', '#8a8a86', '#4a2b4f', '#b9b2a6', '#24262b'];
+export const CLOTHES = ['#1b1c20', '#2a2d33', '#3a3f47', '#47362d', '#5b1f24', '#1f3150', '#6d6a64', '#2c3b2a', '#8a8a86', '#4a2b4f', '#b9b2a6', '#24262b'];
 
 /** Pyro når knappen holdes inne: annenhver (`alt`) eller én og én fram og tilbake (`chase`). */
 export type PyroMode = 'alt' | 'chase';
@@ -84,7 +84,8 @@ function rng(seed: number) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-function figure(handsUp: boolean) {
+/** En enkel, stående publikumsfigur (føttene i origo), eventuelt med hendene i været. */
+export function figure(handsUp: boolean) {
   const parts: THREE.BufferGeometry[] = [];
   const legs = new THREE.CylinderGeometry(0.16, 0.13, 0.85, 6);
   legs.translate(0, 0.425, 0);

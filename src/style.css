@@ -79,6 +79,9 @@ p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
 .stations { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .stations button { font: inherit; font-size: 13px; padding: 7px 8px; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; background: white; cursor: pointer; text-align: left; }
 .stations button.active { background: var(--red); color: white; border-color: var(--red); }
+.revy-hint { margin: -2px 0 8px; font-size: 12.5px; line-height: 1.4; }
+.revyer button small { color: var(--muted); font-size: 11.5px; margin-left: 2px; }
+.revyer button.active small { color: rgba(255,255,255,0.8); }
 
 
 /* Snitt */
@@ -180,6 +183,7 @@ p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
 .row button.pyro-mode[aria-pressed='true'] .pyro-led { background: #ff7a1a; box-shadow: 0 0 6px #ff7a1a; }
 @media (prefers-reduced-motion: reduce) { .row button.pyro .pyro-led, .row button.pyro.active { animation: none; } }
 .side:not(.concert-on) .on-only { display: none; }
+.side:not(.sal-concert-on) .sal-on-only { display: none; }
 .small { font-size: 11.5px; margin-top: 6px; }
 
 /* fakta om Dødens dal */

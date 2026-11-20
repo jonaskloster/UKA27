@@ -245,7 +245,7 @@ export function projectorSlide(): THREE.CanvasTexture {
   return texture(c);
 }
 
-/** Blå lyspaneler ved scenen, med cyan lamper. Brukes som både farge og emissive. */
+/** Blå lyspaneler ved scenen (jevn gradient, uten lamper). Brukes som både farge og emissive. */
 export function bluePanel(): THREE.CanvasTexture {
   const [c, g] = canvas(256, 1024);
   const gr = g.createLinearGradient(0, 1024, 0, 0);
@@ -255,16 +255,6 @@ export function bluePanel(): THREE.CanvasTexture {
   gr.addColorStop(1, '#0c1650');
   g.fillStyle = gr;
   g.fillRect(0, 0, 256, 1024);
-  for (const y of [260, 470]) {
-    const rg = g.createRadialGradient(128, y, 4, 128, y, 70);
-    rg.addColorStop(0, '#d8ffff');
-    rg.addColorStop(0.35, '#48e0ff');
-    rg.addColorStop(1, 'rgba(40,120,255,0)');
-    g.fillStyle = rg;
-    g.beginPath();
-    g.ellipse(128, y, 60, 90, 0, 0, Math.PI * 2);
-    g.fill();
-  }
   return texture(c);
 }
 
