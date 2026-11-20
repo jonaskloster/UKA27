@@ -3,7 +3,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import * as T from './textures';
 import { monogramGeometry } from './monogram';
 import { buildRundhallen } from './rundhallen';
-import { gangToLocal } from './gangen';
+import { gangToLocal, SAL_ORIGIN } from './gangen';
+import { SCENE_DOOR, WING2 } from './wingPlan2';
 import { mergeStatic } from './merge';
 import { aimYaw, buildLineArrays } from './lineArray';
 import { buildOctoRig } from './lysrigg';
@@ -1018,7 +1019,47 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
   G.add(wallSeg([sx[0], nz], [nx, nz], 0, H, dark));
   G.add(wallSeg([nx, nz], [nx, SAL.stageBack], 0, H, dark));
   G.add(wallSeg([sx[1], pN[1]], [sx[1], SAL.stageBack], 0, H, dark));
-  G.add(wallSeg([nx, SAL.stageBack], [sx[1], SAL.stageBack], 0, H, dark));
+  // bakveggen mot Knausgangen, med den svarte dobbeltdøra fra gangbroen (wingPlan2.ts). Døra ligger på
+  // platånivå i Knausgangen, så bak scenen er det en repos og en kort trapp ned til scenegulvet.
+  const door = {
+    x0: SCENE_DOOR.x0 - SAL_ORIGIN.x,
+    x1: SCENE_DOOR.x1 - SAL_ORIGIN.x,
+    yb: WING2.floor + WING2.plateau - SAL_ORIGIN.y,
+  };
+  const doorTop = door.yb + SCENE_DOOR.h;
+  const sb = SAL.stageBack;
+  G.add(wallSeg([nx, sb], [door.x0, sb], 0, H, dark));
+  G.add(wallSeg([door.x1, sb], [sx[1], sb], 0, H, dark));
+  G.add(wallSeg([door.x0, sb], [door.x1, sb], 0, door.yb, dark));
+  G.add(wallSeg([door.x0, sb], [door.x1, sb], doorTop, H, dark));
+  {
+    const doorMat = mat('#121214', { roughness: 0.45, metalness: 0.25 });
+    const steel = mat('#a7aaad', { roughness: 0.3, metalness: 0.8 });
+    const stepMat = mat(0x0c0c0e, { roughness: 0.6 });
+    const bx = (m: THREE.Material, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m);
+      b.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      b.castShadow = b.receiveShadow = true;
+      G.add(b);
+    };
+    const zf = sb - 0.125; // veggens forside (mot scenen)
+    const mid = (door.x0 + door.x1) / 2;
+    for (const [xa, xb] of [
+      [door.x0 + 0.01, mid - 0.006],
+      [mid + 0.006, door.x1 - 0.01],
+    ]) {
+      bx(doorMat, xa, door.yb + 0.01, zf + 0.02, xb, doorTop - 0.01, zf + 0.08);
+      bx(steel, xa + 0.1, door.yb + 1.0, zf - 0.03, xb - 0.1, door.yb + 1.05, zf + 0.02);
+    }
+    // repos foran døra og trapp ned til scenen (fem opptrinn)
+    const lz = zf - 1.2;
+    bx(stepMat, door.x0 - 0.25, SAL.stageHeight, lz, door.x1 + 0.25, door.yb, zf);
+    const rise = (door.yb - SAL.stageHeight) / 5;
+    for (let k = 0; k < 4; k++) bx(stepMat, door.x0 - 0.25, SAL.stageHeight, lz - (k + 1) * 0.3, door.x1 + 0.25, door.yb - (k + 1) * rise, lz - k * 0.3);
+    // trinnkanter som hvit tape, så trappa synes i mørket
+    const tape = mat('#e9e6df', { roughness: 0.7 });
+    for (let k = 0; k <= 4; k++) bx(tape, door.x0 - 0.25, door.yb - k * rise, lz - k * 0.3 - 0.04, door.x1 + 0.25, door.yb - k * rise + 0.004, lz - k * 0.3);
+  }
   G.add(wallSeg([pN[0], pN[1]], [sx[1], pN[1]], 0, H, dark)); // portalvegg nord for åpningen
   G.add(wallSeg([pS[0], pS[1]], [sx[0], pS[1]], 0, H, dark)); // og sør
   G.add(wallSeg([pN[0], pN[1]], [pS[0], pS[1]], portalTop, H, dark)); // over portalen
@@ -1036,7 +1077,7 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
   for (const [x, z, w, d] of [
     [6.8, 23.5, 1.2, 0.8],
     [6.8, 24.6, 1.2, 0.8],
-    [0.4, 25.2, 1.6, 0.8],
+    [-0.4, 25.2, 1.6, 0.8],
   ]) {
     const fc = new THREE.Mesh(new THREE.BoxGeometry(w, 0.9, d), black);
     fc.position.set(x, SAL.stageHeight + 0.45, z);

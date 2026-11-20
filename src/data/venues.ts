@@ -12,7 +12,7 @@ import { SITE, tentPolyWorld } from '../scene/dodensDal';
  * så himlinger og tak ikke skjuler det (Storsalen til over galleriet, Rundhallen over lysekronen).
  */
 
-export type VenueKind = 'scene' | 'bar' | 'foaje';
+export type VenueKind = 'scene' | 'bar' | 'foaje' | 'lager';
 
 export type Footprint =
   | { circle: [x: number, z: number, r: number] }
@@ -45,9 +45,9 @@ export interface VenueDef {
   capacity?: number;
 }
 
-export const KIND_LABEL: Record<VenueKind, string> = { scene: 'Scener', bar: 'Barer og servering', foaje: 'Foajeer og ganger' };
-export const KIND_SINGLE: Record<VenueKind, string> = { scene: 'Scene', bar: 'Bar og servering', foaje: 'Foajé og gang' };
-export const KIND_COLOR: Record<VenueKind, number> = { scene: 0xd2382c, bar: 0xe39b2d, foaje: 0x3d9aa6 };
+export const KIND_LABEL: Record<VenueKind, string> = { scene: 'Scener', bar: 'Barer og servering', foaje: 'Foajeer og ganger', lager: 'Lager' };
+export const KIND_SINGLE: Record<VenueKind, string> = { scene: 'Scene', bar: 'Bar og servering', foaje: 'Foajé og gang', lager: 'Lager' };
+export const KIND_COLOR: Record<VenueKind, number> = { scene: 0xd2382c, bar: 0xe39b2d, foaje: 0x3d9aa6, lager: 0x8b8f96 };
 
 const ROT: [number, number] = [-0.056, 0.137];
 /** Fløyens plan 2 ligger ca. 1,1 m over Storsalens gulv (kotene); se WING_PLAN2 i exterior.ts. */
@@ -209,24 +209,11 @@ export const VENUES: VenueDef[] = [
     view: { az: 215, el: 38 },
   },
   {
-    id: 'knaus',
-    name: 'Knaus',
-    kind: 'bar',
-    where: 'Fløyen, plan 2 mot øst',
-    blurb: 'Bar langs østfasaden, øst for Storsalens scene, med lerret i sørenden. Trappene fra Origo går opp til Knausgangen rett utenfor.',
-    footprint: { rect: [-6.5, 31.7, 12.05, 37.85] },
-    floor: WING_P2,
-    height: 3.4,
-    show: ['knaus'],
-    spotRooms: ['knaus'],
-    view: { az: 120, el: 38 },
-  },
-  {
     id: 'selskapssiden',
     name: 'Selskapssiden',
     kind: 'bar',
     where: 'Fløyen, plan 2 mot nord',
-    blurb: 'Selskapslokale langs nordfasaden, fra rotunden til Sangerhallen, med bar, langbord, dansegulv og podium.',
+    blurb: 'Selskapslokale langs nordfasaden, fra rotunden til Sangerhallen: lang bar under vinduene, benker med skinnputer langs veggene, mørkeblå vegger og nakne lyspærer fra taket. Dobbeltdøra i vestenden går til den runde gangen ved Storsalen.',
     footprint: {
       poly: [
         [11.75, 8.4],
@@ -265,6 +252,20 @@ export const VENUES: VenueDef[] = [
     show: ['gangen', 'knausgangen'],
     station: 'Ryttergangen',
     view: { az: 195, el: 42 },
+  },
+  // ---------- lager ----------
+  {
+    id: 'knaus',
+    name: 'Knaus',
+    kind: 'lager',
+    where: 'Fløyen, plan 2 mot øst',
+    blurb: 'Brukes i dag som lager: pallreoler, flightcaser, scenepodier, øltønner og de gamle Knaus-møblene. Ligger på et lite platå i Knausgangen, med gangbro rett over til Storsalens scene.',
+    footprint: { rect: [-6.5, 31.7, 12.05, 37.85] },
+    floor: WING_P2 + 0.81,
+    height: 2.6,
+    show: ['knaus'],
+    spotRooms: ['knaus'],
+    view: { az: 120, el: 38 },
   },
   // ---------- andre steder ----------
   {

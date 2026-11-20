@@ -286,12 +286,22 @@ lokalene er nå tegnet fra den (de gamle GB-omrissene hadde blant annet en avkne
 - **Klubben** (183 m²): rektangulær sal langs sørfasaden, x ca. −17,4 til −9,4, z 14,4 til 37,6. Scenekanten
   er tegnet ved z ca. 30,7; scenen ligger i østenden (samme sted som på GB plan 4), med interntrappa i
   nordøsthjørnet.
-- **Knaus** (109 m²): langt rom langs østfasaden, x ca. −6,5 til 12,0, z 31,7 til 37,8, med «filmrom» i
-  sørenden. **Knausgangen** ligger vest for Knaus, med to buede trapper.
+- **Knaus** (109 m²): langt rom langs østfasaden, x ca. −6,5 til 12,0, z 31,7 til 37,8. Brukes i dag som
+  lager (pallreoler langs Knaus-veggen, flightcaser og øltønner under vinduene, scenepodier, truss og de gamle
+  Knaus-møblene), og gulvet ligger på platånivå (+7,41). **Knausgangen** ligger vest for Knaus.
+- **Knausgangen** (NB plan 2 og brukerens beskrivelse): inngangen til Klubben (sør) og gangen til Selskapssiden
+  (nord) ligger på +6,6. Midt i gangen, foran døra til Knaus, ligger et lite platå 0,81 m høyere (seks
+  opptrinn), med en liten trapp langs Knaus-veggen i hver ende (x 6,1–7,9 og −1,75 til −3,55). Fra platået
+  går en gangbro over hallen der trappene fra Origo starter, mellom to buede, massive rekkverk (r 2,25 m),
+  til baksiden av Storsalens scene og en stor, svart dobbeltdør (x ca. 1,25–3,45). Bak døra er det en repos og
+  en kort trapp ned til scenegulvet. Trappeåpningene i platen (og himlingen i Origo) følger buene.
 - **Selskapssiden**: langs nordfasaden, mellom den skrå veggen mot gangen og fasaden, fra veggen mot rotunden
   (z ca. 8,4, GB plan 4) til Sangerhallen (z ca. 23,9). NB-tegningen dekker bare fløyen fra z ca. 13,5 og
   østover (113 m² er bare den østre delen); den vestre delen er tatt fra GB plan 4.
-  **Sangerhallen** (67 m²) ligger øst for den.
+  **Sangerhallen** (67 m²) ligger øst for den (ikke innredet, bare veggene). Mellom den skrå veggen og
+  Sangerhallen går en liten gang fra Selskapssiden: en dobbeltdør ved z ca. 26,1 (der tregulvet slutter), så en
+  dobbeltdør i den skrå veggen (z ca. 27,6–29,1) inn til Knausgangen. Det er ingen enkeltdører her. Rommene nord
+  for scenen (mellom scenerommet og den skrå veggen) hører til scenerommet og er stengt av mot gangene.
 - **Storsalens scenerom** («scene 162 m²» på NB plan 2) går helt bak til veggen mot Knausgangen (z ca. 26,2),
   ikke bare til z ca. 19,8 som før. Bakerst (z > 20) er det smalere mot sør, der rommet R 41 m² ligger.
   Mellomteppet med lerretet står fortsatt ved z ca. 19,8, med baksceneområdet bak.
@@ -302,9 +312,25 @@ lokalene er nå tegnet fra den (de gamle GB-omrissene hadde blant annet en avkne
   ca. 0,24 × 0,18 m per løp, med åpninger i plan 2-platen over løpene og rekkverk langs den åpne siden.
 
 Tegningen viser ingen møbler i lokalene, bare noen omriss. Innredningen (`src/scene/wingPlan2.ts`) er lagt
-inn etter omrissene der de finnes (Selskapssidens trappede disk, langbord, podium, buffet og to runde søyler)
-og ellers skjønnsmessig (Klubbens bar, miksebord, scene med bakteppe og lysrigg; Knaus' bar, bord, sofaer og
-lerret). Vegger og gulvsoner:
+inn etter omrissene der de finnes og ellers skjønnsmessig (Klubbens bar, miksebord, scene med bakteppe og
+lysrigg; lageret i Knaus).
+
+- **Selskapssiden** er innredet etter et bilde tatt mot Storsalen og omrissene på GB plan 4: slipt betonggulv,
+  mørkeblå vegger, nakne lyspærer i ledning fra taket, lang bar langs vinduene (hvit, opplyst front, lys topp,
+  barkrakker) med bakdisk under vinduene, innebygde benker med konjakkfargede skinnputer langs den skrå veggen
+  og i hver ende, svarte småbord, akustikkplater, tre svarte søyler med sokkel (sirklene på tegningen) og en
+  høy kloss av lyst tre midt på vestveggen med TV-er over benkene.
+- **Den runde gangen** (GB plan 3 og 4): et åttekantet rom rett utenfor Storsalens nordre utgang (29°, «venstre
+  dør» sett mot scenen), x ca. 10,3–13,7, z 3,95–7,65, på salens nivå (+5,5). Dører til Storsalen, Bordlageret
+  (nordvest) og et lager (nord), en trapp ned langs ytterringen mot bl.a. Rundhallen (vest), og en kort trapp
+  (seks opptrinn) opp til dobbeltdøra i vestenden av Selskapssiden, som ligger 1,1 m høyere. Fløyens plate har
+  hull over rommet, platen i ytterringen har hull over trappa ned, og rotundamuren har en åpning der. Hvor
+  trappa ned faktisk går og hvordan nivåforskjellen tas opp, er antatt.
+
+Veggene og gulvene i plan 2 er tegnet for hånd i `wingPlan2.ts` (som i Origo): hele, rette vegger med jevn
+tykkelse, de skrå veggene (mot gangen til Selskapssiden, Sangerhallens sørvegg og Knaus' nordvegg) som én skrå
+vegg hver, og ett gulv per rom. Klubbens nordvegg er rett; utstikkeren fra rommet på 41 m² er ikke tatt med.
+Uttrekket under (`wing-plan2.json`) brukes ikke lenger i modellen, men er nyttig som kontroll mot tegningen:
 
 ```bash
 python3 tools/extract_wing1.py . src/data/wing-plan2.json /tmp/wing2_preview.png 5 NB-plan-2

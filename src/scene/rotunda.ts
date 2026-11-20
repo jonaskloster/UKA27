@@ -8,6 +8,7 @@ import { buildEntrance } from './entrance';
 import { sesamFront, SESAM } from './sesam';
 import { GANG, gangToWorld, gangWallAt } from './gangen';
 import { terrainHeight } from './terrain';
+import { RUNDGANG } from './wingPlan2';
 
 /*
  * Rundbygget – hovedvisningen, modellert mot kveldsbildet fra Elgeseter gate.
@@ -207,6 +208,9 @@ export function buildRotunda(m: Massing, covers: Cover[]) {
     const gangDeg = (Math.atan2(gz - cz, gx - cx) * 180) / Math.PI;
     openings.push({ kind: 'entry', deg: gangDeg, y: (-0.25 + 5.2) / 2, w: GANG.width + 0.3, h: 5.45, lit: false });
   }
+  // gjennomgang mot nordøst: den runde gangen utenfor Storsalens nordre utgang og trappa opp til Selskapssiden
+  // (wingPlan2.ts) ligger der muren ellers ville gått (ca. 16–36°)
+  openings.push({ kind: 'entry', deg: 26, y: (RUNDGANG.floor - 0.2 + RUNDGANG.top + 0.15) / 2, w: r * rad(20.5), h: RUNDGANG.top + 0.35 - RUNDGANG.floor, lit: false });
   // butikkgulvet følger fortauet utenfor (avrundet til 5 cm)
   const shopFloor = new Map<number, number>();
   for (const deg of [228, 315]) {

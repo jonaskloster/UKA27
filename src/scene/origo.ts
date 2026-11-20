@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { glow } from './glow';
 import { GANG, gangToWorld } from './gangen';
 import { mergeStatic } from './merge';
-import { KNAUS_STAIRS } from './wingPlan2';
+import { KNAUS_STAIRS, stairEdge, stairHole } from './wingPlan2';
 
 /*
  * Origo (Daglighallen på NB-tegningene): den store hallen i fløyens plan 1, mellom Ryttergangen og
@@ -273,8 +273,8 @@ export function buildOrigo(opts: OrigoOpts = {}): THREE.Group {
     sh.lineTo(xN(ZW0), C);
     for (const [x0, , x1] of [o0, o1].sort((a, b) => b[0] - a[0])) {
       sh.lineTo(x1, C);
-      sh.lineTo(x1, UP);
-      sh.lineTo(x0, UP);
+      sh.lineTo(x1, UP - 0.13); // under scenegulvet og bakromsgulvene i plan 2
+      sh.lineTo(x0, UP - 0.13);
       sh.lineTo(x0, C);
     }
     sh.lineTo(XS, C);
@@ -316,46 +316,17 @@ export function buildOrigo(opts: OrigoOpts = {}): THREE.Group {
     }
     extrudeZ(sh, ZE, ZE1, M.wall);
   }
-  // himling med åpninger over trappene, og bjelken over søylene
+  // himling med åpninger over trappene (samme omriss som i plan 2: buet mot broen), og bjelken over søylene
   {
-    const [o0, o1] = KNAUS_STAIRS.openings;
-    const zo = o0[3];
-    flat(
-      [
-        [XS, zo],
-        [xN(zo), zo],
-        [xN(ZE), ZE],
-        [XS, ZE],
-      ],
-      C,
-      M.ceiling,
-      true,
-    );
-    const lo = o1[0];
-    const lo1 = o1[2];
-    const hi = o0[0];
-    const hi1 = o0[2];
-    for (const [x0, x1] of [
-      [XS, lo],
-      [lo1, hi],
-      [hi1, xN(ZW)],
-    ])
-      flat(
-        [
-          [x0, ZW],
-          [x1, ZW],
-          [x1, zo],
-          [x0, zo],
-        ],
-        C,
-        M.ceiling,
-        true,
-      );
-    // trapperommet opp til plan 2: kant mot hallen og innerste ende
-    for (const [x0, , x1] of [o0, o1]) {
-      box(M.wall, x0, C, zo, x1, UP, zo + 0.12);
-      const inner = x0 > 0 ? x0 : x1;
-      box(M.wall, inner - 0.06, C, ZW, inner + 0.06, UP, zo);
+    flat([[XS, ZE], [XS, ZW], ...stairHole('s', ZW), ...stairHole('n', ZW), [xN(ZW), ZW], [xN(ZE), ZE]], C, M.ceiling, true);
+    // trapperommet opp til plan 2: veggene langs åpningene (buen ved broen og kanten mot hallen)
+    for (const side of ['n', 's'] as const) {
+      const a = stairEdge(side, 0.02);
+      const b = stairEdge(side, 0.16).reverse();
+      const g = new THREE.ExtrudeGeometry(new THREE.Shape([...a, ...b].map(([x, z]) => new THREE.Vector2(x, -z))), { depth: UP - C, bevelEnabled: false, curveSegments: 1 });
+      g.rotateX(-Math.PI / 2);
+      g.translate(0, C, 0);
+      add(g, M.wall);
     }
     box(M.ceiling, XS, C - 0.4, Z_BEAM - 0.28, xN(Z_BEAM), C, Z_BEAM + 0.28);
     // innfelte spotter i bjelken (over snitthøyden i lokalvisningen, så de ikke svever der)
@@ -414,15 +385,20 @@ export function buildOrigo(opts: OrigoOpts = {}): THREE.Group {
       const xb = fl.bottom - dir * 0.08;
       const xt = fl.top;
       const hr = 0.92;
+      // vangen stopper i plan 2 (der tar rekkverket i Knausgangen over)
+      const yb = F + rise + hr;
+      const yt = UP + hr;
+      const xc = xb + ((xt - xb) * (UP - 0.02 - yb)) / (yt - yb);
       const sh = new THREE.Shape();
       sh.moveTo(xb, F);
       sh.lineTo(xt, F);
-      sh.lineTo(xt, UP + hr);
-      sh.lineTo(xb, F + rise + hr);
+      sh.lineTo(xt, UP - 0.02);
+      sh.lineTo(xc, UP - 0.02);
+      sh.lineTo(xb, yb);
       sh.closePath();
       extrudeZ(sh, z1 - 0.01, z1 + 0.14, M.wallDark);
       // håndlist av mørkt tre, og stolpe i bunnen
-      slope(M.rail, xb, F + rise + hr + 0.035, xt, UP + hr + 0.035, z1 - 0.04, z1 + 0.17, 0.07);
+      slope(M.rail, xb, yb + 0.035, xc, UP - 0.02 + 0.035, z1 - 0.04, z1 + 0.17, 0.07);
       box(M.rail, xb - dir * 0.04 - 0.09, F, z1 - 0.04, xb - dir * 0.04 + 0.09, F + rise + hr + 0.1, z1 + 0.17);
     }
   }

@@ -9,7 +9,7 @@ import { buildNewBuilding, NB_INSET, NB_LEVELS } from './newbuilding';
 import { GANG, gangToWorld, gangWallAt } from './gangen';
 import { buildWingInterior } from './wingInterior';
 import { ORIGO, ORIGO_DOORS } from './origo';
-import { buildWingPlan2, KNAUS_STAIRS } from './wingPlan2';
+import { buildWingPlan2, KNAUS_STAIRS, rundgangSlabHole, RUNDGANG_STAIRWELL, stairHole, WING2 } from './wingPlan2';
 import { buildVenueInteriors } from './venueInteriors';
 
 /*
@@ -561,7 +561,7 @@ function stairTower(m: Massing, M: Mats) {
 /** Edgar (sørstripa av fløyens plan 1) ligger over Lyche, høyere enn resten av plan 1 (se wingInterior.ts). */
 export const EDGAR = { floor: 3.3, ceiling: 6.28, x0: -17.62, z0: 10.6, x1: -9.45, z1: 38.0 };
 /** Fløyens plan 2 (Klubben, Knaus, Selskapssiden): ca. 1,1 m over Storsalens gulv (kotene). */
-export const WING_PLAN2 = 6.6;
+export const WING_PLAN2 = WING2.floor;
 /** Storsalens scene (hull i fløyens plan 2-plate). */
 const STAGE = { x0: -3.8, z0: 14.3, x1: 11.9, z1: 26.4 };
 const LYCHE_DEPTH = 3.6;
@@ -1197,8 +1197,12 @@ export function buildSlabs(data: Building, salCenter: Point2): THREE.Group {
         s.holes.push(circlePath(R14));
         s.holes.push(new THREE.Path(rect(STAGE.x0, STAGE.z0, STAGE.x1, STAGE.z1)));
         // åpningene over trappene fra plan 1 opp til Knausgangen
-        for (const [x0, z0, x1, z1] of KNAUS_STAIRS.openings) s.holes.push(new THREE.Path(rect(x0, z0, x1, z1)));
-        put(new THREE.Shape(annulus(11.6, R14, 0, 180)), f.elevation, f.id);
+        for (const side of ['n', 's'] as const) s.holes.push(new THREE.Path(stairHole(side, KNAUS_STAIRS.openings[0][1]).map(([x, z]) => new THREE.Vector2(x, -z))));
+        // den runde gangen ved Selskapssiden ligger på salens nivå (hull i fløyens plate), med trapp ned i ringen
+        s.holes.push(new THREE.Path(rundgangSlabHole(cx, cz, R14).map(([x, z]) => new THREE.Vector2(x, -z))));
+        const ring = new THREE.Shape(annulus(11.6, R14, 0, 180));
+        ring.holes.push(new THREE.Path(rect(...RUNDGANG_STAIRWELL)));
+        put(ring, f.elevation, f.id);
       }
       // fløyens plan 1 ligger på nybyggets nivå (+2,0): gangen fra Rundhallen ender der, og Origo går
       // i ett med glassgården (se docs/romplaner.md)
