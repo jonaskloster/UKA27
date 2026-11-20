@@ -78,17 +78,49 @@ let surroundings: THREE.Object3D | null = null;
 const loader = document.getElementById('laster');
 // UKA-logoen fylles nedenfra med en bølgende rød flate; nivået går fra under bokstavene (581) til over (-40)
 const loaderLevel = loader?.querySelector<SVGGElement>('.laster-niva');
+// Nivået som vises styres av en egen løkke, ikke direkte av fremdriften: det kryper jevnt oppover av
+// seg selv (så det ikke står stille mens kartet tolkes, eller hopper til fullt når fila kommer fra
+// hurtigbufferen), har en fartsgrense og sakker av inn mot målet. Det går ikke helt opp før alt er
+// klart, og skjermen tones først ut når logoen er helt full.
+let loadReal = 0;
+let loadDone = false;
+let loadShown = 0.04;
+let loadLast = performance.now();
+const loadStart = loadLast;
 const setLoading = (frac: number) => {
-  const f = Math.max(0.04, Math.min(1, frac));
-  if (loaderLevel) loaderLevel.style.transform = `translateY(${(581 - 621 * f).toFixed(1)}px)`;
-  loader?.setAttribute('aria-valuenow', String(Math.round(100 * f)));
+  loadReal = Math.max(loadReal, Math.min(1, frac));
 };
 const hideLoading = () => {
   if (!loader || loader.classList.contains('ferdig')) return;
   loader.classList.add('ferdig');
   setTimeout(() => loader.remove(), 700);
 };
-setLoading(0);
+const finishLoading = () => {
+  loadReal = 1;
+  loadDone = true;
+};
+const tickLoading = (now: number) => {
+  if (!loader || loader.classList.contains('ferdig')) return;
+  // et hakk i hovedtråden (kartet tolkes, shaderne kompileres) gir bare et lite steg etterpå
+  const dt = Math.min(0.25, Math.max(0, (now - loadLast) / 1000));
+  loadLast = now;
+  const t = (now - loadStart) / 1000;
+  const creep = 0.88 * (1 - Math.exp(-t / 2.2)); // «falsk» fremdrift som alltid går litt
+  const goal = loadDone ? 1 : Math.min(0.94, Math.max(creep, loadReal));
+  const speed = loadDone ? 0.5 : 0.28; // høyst så mye av logoen per sekund
+  const ease = (goal - loadShown) * (1 - Math.exp(-dt * (loadDone ? 3.2 : 2.2)));
+  loadShown += Math.max(0, Math.min(speed * dt, ease));
+  if (loadDone && 1 - loadShown < 0.003) loadShown = 1;
+  const f = Math.max(0.04, loadShown);
+  if (loaderLevel) loaderLevel.style.transform = `translateY(${(581 - 621 * f).toFixed(1)}px)`;
+  loader.setAttribute('aria-valuenow', String(Math.round(100 * f)));
+  if (loadShown >= 1) {
+    setTimeout(hideLoading, 180); // et lite øyeblikk helt full før den tones ut
+    return;
+  }
+  requestAnimationFrame(tickLoading);
+};
+requestAnimationFrame(tickLoading);
 new GLTFLoader()
   .loadAsync('/kontekst/omgivelser.glb', (e) => {
     if (e.total) setLoading(0.9 * (e.loaded / e.total));
@@ -133,8 +165,7 @@ new GLTFLoader()
     addStreets(terrainHeight);
   })
   .finally(() => {
-    setLoading(1);
-    requestAnimationFrame(() => requestAnimationFrame(hideLoading));
+    finishLoading(); // logoen fylles helt opp, og skjermen tones ut når den er full
   });
 function addStreets(h: (x: number, z: number) => number) {
   // ingen gatelys tett inntil rundbygget (ett havnet midt foran plakaten ved Sesam)
