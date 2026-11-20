@@ -15,6 +15,7 @@ import { buildStreets } from './scene/streets';
 import { Aftermovie } from './scene/aftermovie';
 import { buildStorsalKonsert } from './scene/storsalKonsert';
 import { buildRevyer, REVYER } from './scene/revy';
+import { buildMimre, MIMRE, MIMRE_VIEWS } from './scene/mimre';
 import { prepareMapRoads, texturePlate } from './scene/kartVeier';
 import { buildParkTrees } from './scene/parkTraer';
 import { createCinematic } from './scene/cinematic';
@@ -31,7 +32,8 @@ import './style.css';
 
 // --- Grunnoppsett ---------------------------------------------------------
 const app = document.getElementById('app')!;
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+// alfa: lerretet i Mimrestund er et hull i bildet der YouTube-spilleren ligger bak (se mimre.ts)
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 configureRenderer(renderer);
 app.appendChild(renderer.domElement);
@@ -62,6 +64,11 @@ sal.group.getObjectByName('salen')!.add(salKonsert.group);
 // UKErevyene (se revy.ts): kulissene fra tidligere UKEr, lagt oppå scenen
 const revy = buildRevyer(sal.rig);
 sal.group.getObjectByName('salen')!.add(revy.group);
+// Mimrestund (se mimre.ts): stua på gulvet og filmvisningen av revyen. YouTube-laget ligger bak canvas.
+const mimre = buildMimre(sal.rig, sal.group.getObjectByName('storsalen-lys') ?? null);
+sal.group.getObjectByName('salen')!.add(mimre.group);
+app.insertBefore(mimre.cssElement, renderer.domElement);
+mimre.setStage(revy.group);
 
 const exterior = buildExterior(building);
 scene.add(exterior.group);
@@ -548,6 +555,7 @@ function stopMovie() {
 let salConcertOn = false;
 async function startSalConcert() {
   if (mode !== 'storsalen' || salConcertOn) return;
+  setMimre(false);
   salConcertOn = true;
   revy.suspend(true); // konserten bruker den vanlige scenen
   salKonsert.setOn(true);
@@ -584,7 +592,58 @@ function setRevy(id: string | null) {
   ui.setRevy(revy.current);
   if (mode !== 'storsalen') setMode('storsalen');
   if (revy.current) goStation(sal.stations.findIndex((s) => s.name === 'Gulvet'));
+  if (mimre.active) setMimre(false);
+  syncMimre();
 }
+
+// --- Mimrestund: sofa på gulvet og filmvisning av revyen ------------------------
+const mimreView = (v: { pos: THREE.Vector3; target: THREE.Vector3 }) => {
+  mimre.group.updateWorldMatrix(true, false);
+  return { pos: mimre.group.localToWorld(v.pos.clone()), target: mimre.group.localToWorld(v.target.clone()) };
+};
+function syncMimre() {
+  ui.setMimre({ available: !!(revy.current && MIMRE[revy.current]), on: mimre.active, playing: mimre.playing, sound: mimre.needSound });
+}
+/** Vis stua (for revyen som står i salen) eller ta den bort. */
+function setMimre(on: boolean) {
+  on = on && mode === 'storsalen' && !!revy.current && !!MIMRE[revy.current];
+  if (on === mimre.active) return;
+  if (on) {
+    stopSalConcert();
+    mimre.set(revy.current);
+    station = null;
+    ui.setStation(null);
+    const v = mimreView(MIMRE_VIEWS.room);
+    flyTo(v.pos, v.target);
+  } else {
+    mimre.set(null);
+    if (mode === 'storsalen' && camera.fov !== 60) {
+      camera.fov = 60;
+      camera.updateProjectionMatrix();
+    }
+    controls.enabled = !cineOn && !tourOn;
+    applyLook();
+  }
+  syncMimre();
+}
+/** Snurr film (kameraet setter seg i sofaen), eller stopp den. */
+function playMimre() {
+  if (!mimre.active) setMimre(true);
+  if (!mimre.active) return;
+  if (mimre.playing) return mimre.stop();
+  mimre.play();
+  const v = mimreView(MIMRE_VIEWS.sofa);
+  flyTo(v.pos, v.target);
+}
+let mimrePlaying = false;
+mimre.onChange = () => {
+  // under filmen sitter kameraet i sofaen; etterpå kan man se seg rundt igjen
+  if (mimre.playing !== mimrePlaying) {
+    mimrePlaying = mimre.playing;
+    controls.enabled = !mimrePlaying && !cineOn && !tourOn;
+  }
+  syncMimre();
+};
 
 // --- Omvisning: UKA-logo, FPV forbi Trafon og Samfundet, drone til Dødens dal og inn i teltet på droppet (se tour.ts) ---
 const tour = createTour({ center: bldCenter.clone().setY(bldCenter.y * 0.5 + 6), radius: Math.max(70, bldSize * 0.75), dal: dalToWorld, trafo: new THREE.Vector3(TRAFON.x, 5.2, TRAFON.z) });
@@ -632,6 +691,7 @@ function stopTour() {
 }
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && tourOn) stopTour();
+  if (e.key === 'Escape' && mimre.playing) mimre.stop();
 });
 
 function setConcert(on: boolean, view = true) {
@@ -1004,6 +1064,7 @@ function goStation(i: number) {
 
 function setMode(m: Mode) {
   if (m !== 'storsalen') stopSalConcert();
+  if (m !== 'storsalen') setMimre(false);
   if (m !== 'ute') place = 'samfundet';
   if (m !== 'ute') dropFocus();
   setHoverVenue(null);
@@ -1060,6 +1121,9 @@ const ui = createUI({
   onSalConcert: (on) => (on ? void startSalConcert() : stopSalConcert()),
   revyer: REVYER,
   onRevy: (id) => setRevy(id),
+  onMimre: (on) => setMimre(on),
+  onMimrePlay: () => playMimre(),
+  onMimreSound: () => mimre.unmute(),
   onMovieFile: (f) => {
     if (place !== 'dodensdal') return;
     movie.load(f);
@@ -1186,6 +1250,7 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
 function resize() {
   const { clientWidth: w, clientHeight: h } = app;
   renderer.setSize(w, h, false);
+  mimre.setSize(w, h);
   camera.aspect = w / h;
   const side = document.querySelector<HTMLElement>('.side');
   const offset = w > 700 && side ? (side.offsetLeft + side.offsetWidth) / 2 : 0;
@@ -1244,6 +1309,7 @@ setMode('ute');
     salKonsert.setOn(true);
     salKonsert.update(46.5);
     revy.warm(true);
+    mimre.warm(true);
   };
   const restore = () => {
     mode = 'ute';
@@ -1251,6 +1317,7 @@ setMode('ute');
     if (!concertOn) dal.concert.setOn(false);
     if (!salConcertOn) salKonsert.setOn(false);
     revy.warm(false);
+    mimre.warm(false);
     scene.fog = fog;
     scene.environment = env;
     outLights.visible = true;
@@ -1325,6 +1392,17 @@ renderer.setAnimationLoop(() => {
   updateXray(dt);
   sky.update(dt, clock.elapsedTime);
   if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
+  mimre.update(dt);
+  // miljølyset (refleksjonene) i salen dimmes med salslyset under filmen
+  if (mimre.active && !salConcertOn && mode === 'storsalen') {
+    scene.environmentIntensity = 0.22 * (0.1 + 0.9 * mimre.house);
+    // kameraet zoomer inn på lerretet når filmen begynner (vidvinkelen inne i salen er 60°)
+    const fov = 60 - 26 * mimre.zoom;
+    if (Math.abs(camera.fov - fov) > 0.01) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+  }
   if (salConcertOn) {
     salKonsert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
     // miljølyset (refleksjonene) i salen dimmes med salslyset
@@ -1392,7 +1470,8 @@ renderer.setAnimationLoop(() => {
   }
 
   renderFrame();
+  if (mode === 'storsalen') mimre.renderCss(camera);
 });
 
 // Feilsøking i dev: window.__samf
-if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, setCinematic, dalCine, salCine, tour, startTour, stopTour } });
+if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, mimre, setMimre, playMimre, setCinematic, dalCine, salCine, tour, startTour, stopTour } });

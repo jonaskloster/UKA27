@@ -56,6 +56,12 @@ interface UIOptions {
   revyer: { id: string; name: string; uka: string }[];
   /** Vis en revy, eller den vanlige salen (null). */
   onRevy(id: string | null): void;
+  /** Mimrestund: stua på gulvet (true) eller vanlig sal. */
+  onMimre(on: boolean): void;
+  /** Snurr film (eller stopp den). */
+  onMimrePlay(): void;
+  /** Slå på lyden når nettleseren startet filmen uten. */
+  onMimreSound(): void;
   onMovieFile(f: File): void;
   /**
    * Pyroknappen trykkes ned (true) eller slippes (false). `mode` er bryteren ved siden av: annenhver (`alt`)
@@ -169,6 +175,14 @@ export function createUI(opts: UIOptions) {
           <button data-revy="" class="active">Vanlig sal</button>
           ${opts.revyer.map((r) => `<button data-revy="${esc(r.id)}">${esc(r.name)} <small>${esc(r.uka)}</small></button>`).join('')}
         </div>
+        <div class="mimre">
+          <button class="mimre-btn" data-mimre><span aria-hidden="true">🛋️</span> Mimrestund</button>
+          <p class="muted mimre-hint">Sofa, stålampe og popkorn midt i salen. Snurr filmen og se traileren fra revyen.</p>
+          <div class="row mimre-on-only">
+            <button data-mimre-play>▶ Snurr film</button>
+            <button data-mimre-sound class="mimre-sound">🔊 Slå på lyden</button>
+          </div>
+        </div>
         <h2>Konsert</h2>
         <button class="big" data-sal-concert>▶ Start konsert</button>
         <div class="row sal-on-only">
@@ -259,6 +273,13 @@ export function createUI(opts: UIOptions) {
   salConcertBtn.onclick = () => opts.onSalConcert(!salConcertOn);
   // revyene
   side.querySelectorAll<HTMLButtonElement>('[data-revy]').forEach((b) => (b.onclick = () => opts.onRevy(b.dataset.revy || null)));
+  // mimrestunden
+  let mimreOn = false;
+  const mimreBtn = side.querySelector<HTMLButtonElement>('[data-mimre]')!;
+  const mimrePlayBtn = side.querySelector<HTMLButtonElement>('[data-mimre-play]')!;
+  mimreBtn.onclick = () => opts.onMimre(!mimreOn);
+  mimrePlayBtn.onclick = () => opts.onMimrePlay();
+  side.querySelector<HTMLButtonElement>('[data-mimre-sound]')!.onclick = () => opts.onMimreSound();
 
   // konserten i Dødens dal
   let concertOn = false;
@@ -421,6 +442,17 @@ export function createUI(opts: UIOptions) {
     /** Revyen som står i salen (null = vanlig sal). */
     setRevy(id: string | null) {
       side.querySelectorAll<HTMLButtonElement>('[data-revy]').forEach((b) => b.classList.toggle('active', (b.dataset.revy || null) === id));
+    },
+    /** Mimrestunden: knappen vises når revyen har en film; spilleknappen når stua står. */
+    setMimre(s: { available: boolean; on: boolean; playing: boolean; sound: boolean }) {
+      mimreOn = s.on;
+      side.classList.toggle('mimre-avail', s.available);
+      side.classList.toggle('mimre-on', s.on);
+      side.classList.toggle('mimre-sound-on', s.sound);
+      mimreBtn.classList.toggle('active', s.on);
+      mimreBtn.innerHTML = s.on ? '<span aria-hidden="true">🛋️</span> Reis deg fra sofaen' : '<span aria-hidden="true">🛋️</span> Mimrestund';
+      mimrePlayBtn.textContent = s.playing ? '■ Stopp filmen' : '▶ Snurr film';
+      mimrePlayBtn.classList.toggle('active', s.playing);
     },
     /** Konserten i Storsalen (knappen i Storsal-panelet). */
     setSalConcert(on: boolean) {
