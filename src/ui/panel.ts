@@ -62,6 +62,8 @@ interface UIOptions {
   onMimrePlay(): void;
   /** Slå på lyden når nettleseren startet filmen uten. */
   onMimreSound(): void;
+  /** Gå rundt i salen (eller slutt å gå). */
+  onMimreWalk(): void;
   onMovieFile(f: File): void;
   /**
    * Pyroknappen trykkes ned (true) eller slippes (false). `mode` er bryteren ved siden av: annenhver (`alt`)
@@ -178,10 +180,12 @@ export function createUI(opts: UIOptions) {
         <div class="mimre">
           <button class="mimre-btn" data-mimre><span aria-hidden="true">🛋️</span> Mimrestund</button>
           <p class="muted mimre-hint">Sofa, stålampe og popkorn midt i salen. Snurr filmen og se traileren fra revyen.</p>
-          <div class="row mimre-on-only">
+          <div class="row mimre-play">
             <button data-mimre-play>▶ Snurr film</button>
             <button data-mimre-sound class="mimre-sound">🔊 Slå på lyden</button>
           </div>
+          <div class="row"><button data-mimre-walk title="Gå rundt i salen og opp på galleriet">🚶 Gå rundt</button></div>
+          <p class="muted mimre-walk-hint"><span class="hint-keys">W A S D eller piltastene for å gå, Shift for å gå fort. Dra for å se deg rundt, Esc for å stoppe.</span><span class="hint-touch">Styrespaken nede til venstre for å gå, dra for å se deg rundt.</span> Galleriet nås via trappene i midtgangene.</p>
         </div>
         <h2>Konsert</h2>
         <button class="big" data-sal-concert>▶ Start konsert</button>
@@ -280,6 +284,8 @@ export function createUI(opts: UIOptions) {
   mimreBtn.onclick = () => opts.onMimre(!mimreOn);
   mimrePlayBtn.onclick = () => opts.onMimrePlay();
   side.querySelector<HTMLButtonElement>('[data-mimre-sound]')!.onclick = () => opts.onMimreSound();
+  const mimreWalkBtn = side.querySelector<HTMLButtonElement>('[data-mimre-walk]')!;
+  mimreWalkBtn.onclick = () => opts.onMimreWalk();
 
   // konserten i Dødens dal
   let concertOn = false;
@@ -444,11 +450,14 @@ export function createUI(opts: UIOptions) {
       side.querySelectorAll<HTMLButtonElement>('[data-revy]').forEach((b) => b.classList.toggle('active', (b.dataset.revy || null) === id));
     },
     /** Mimrestunden: knappen vises når revyen har en film; spilleknappen når stua står. */
-    setMimre(s: { available: boolean; on: boolean; playing: boolean; sound: boolean; leaving: boolean }) {
+    setMimre(s: { available: boolean; on: boolean; playing: boolean; sound: boolean; leaving: boolean; walking: boolean }) {
       mimreOn = s.on;
       side.classList.toggle('mimre-avail', s.available);
       side.classList.toggle('mimre-on', s.on);
       side.classList.toggle('mimre-leaving', s.leaving);
+      side.classList.toggle('mimre-walking', s.walking);
+      mimreWalkBtn.textContent = s.walking ? '■ Slutt å gå' : '🚶 Gå rundt';
+      mimreWalkBtn.classList.toggle('active', s.walking);
       side.classList.toggle('mimre-sound-on', s.sound);
       mimreBtn.classList.toggle('active', s.on);
       mimreBtn.innerHTML = `<span aria-hidden="true">🛋️</span> ${s.leaving ? 'Lyset kommer på …' : s.on ? 'Reis deg fra sofaen' : 'Mimrestund'}`;

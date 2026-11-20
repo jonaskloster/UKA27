@@ -632,7 +632,7 @@ function makeLeader() {
   return { texture: t, count, card };
 }
 
-export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
+export function buildMimre(rig: SalRig) {
   const root = new THREE.Group();
   root.name = 'mimre';
   root.rotation.y = YAW_AX;
@@ -910,19 +910,6 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
   screenLight.target.position.set(0, 0.6, SOFA_Z - 1.5);
   L.add(screenLight, screenLight.target);
 
-  // salslyset som dempes (samme lys som konserten styrer, se storsalKonsert.ts)
-  const room: { l: THREE.Light; i0: number }[] = [];
-  roomLights?.traverse((o) => {
-    const l = o as THREE.Light;
-    if (l.isLight) room.push({ l, i0: l.intensity });
-  });
-  const panelsE0 = rig.bluePanels.emissiveIntensity;
-  // kulissene på scenen (revy.ts): LED-lysene dempes med salslyset, de blå strålene slås av
-  const stageMats: { m: THREE.MeshStandardMaterial; e0: number }[] = [];
-  const stageBeams: { m: THREE.ShaderMaterial; i0: number }[] = [];
-  // blinderne og parkannene i salens rigg lyser svakt selv når de er av
-  for (const m of [rig.blinderMat, rig.parLens]) if (m && m.emissiveIntensity > 0) stageMats.push({ m, e0: m.emissiveIntensity });
-
   // ---------- video ----------
   const leader = makeLeader();
   const yt = new YouTubeScreen();
@@ -1056,9 +1043,9 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
     get needSound() {
       return needSound;
     },
-    /** Salslyset: 1 = vanlig, 0 = mørkt (miljølyset dimmes med det). */
+    /** Salslyset: 1 = vanlig, 0 = mørkt (lysbordet demper salen med det). */
     get house() {
-      return tw.house.v;
+      return phase === 'off' ? 1 : tw.house.v;
     },
     /** Kalles når tilstanden endrer seg (knappene i panelet). */
     set onChange(f: (() => void) | null) {
@@ -1071,21 +1058,9 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
     setSize(w: number, h: number) {
       yt.renderer.setSize(w, h);
     },
-    /** Kulissene (revyene) som dempes under filmen. */
-    setStage(stage: THREE.Object3D) {
-      const seen = new Set<THREE.Material>();
-      stage.traverse((o) => {
-        const mm = (o as THREE.Mesh).material;
-        if (!mm) return;
-        for (const m of Array.isArray(mm) ? mm : [mm]) {
-          if (seen.has(m)) continue;
-          seen.add(m);
-          const sm = m as THREE.ShaderMaterial;
-          if (sm.isShaderMaterial && sm.uniforms?.intensity) stageBeams.push({ m: sm, i0: sm.uniforms.intensity.value });
-          else if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial && (m as THREE.MeshStandardMaterial).emissiveIntensity > 0)
-            stageMats.push({ m: m as THREE.MeshStandardMaterial, e0: (m as THREE.MeshStandardMaterial).emissiveIntensity });
-        }
-      });
+    /** De blå spottene over scenen (revyen): 1 = på, 0 = av (lerretet henger der de lyser). */
+    get spots() {
+      return phase === 'off' ? 1 : tw.spots.v;
     },
     /** Hvor mye kameraet er zoomet inn på lerretet (0–1). */
     get zoom() {
@@ -1107,10 +1082,6 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
         tw.spots.set(1);
         setPhase('off');
         api.update(0);
-        for (const r of room) r.l.intensity = r.i0;
-        rig.bluePanels.emissiveIntensity = panelsE0;
-        for (const m of stageMats) m.m.emissiveIntensity = m.e0;
-        for (const b of stageBeams) b.m.uniforms.intensity.value = b.i0;
         return;
       }
       def = d;
@@ -1216,12 +1187,7 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
       curtain.shape(open, (1 - tw.drop.v) * CURTAIN.lift, sway);
       S.position.y = (1 - tw.screen.v) * SCREEN.lift;
 
-      // salslyset og stålampen
-      const h = tw.house.v;
-      for (const r of room) r.l.intensity = r.i0 * (0.012 + 0.988 * h);
-      rig.bluePanels.emissiveIntensity = panelsE0 * (0.15 + 0.85 * h);
-      for (const m of stageMats) m.m.emissiveIntensity = m.e0 * (0.1 + 0.9 * h);
-      for (const b of stageBeams) b.m.uniforms.intensity.value = b.i0 * tw.spots.v;
+      // stålampen (salslyset dempes av lysbordet, se lysbord.ts og `house`)
       const lamp = tw.lamp.v;
       lampLight.intensity = 2.4 * lamp;
       shadeMat.emissiveIntensity = 0.9 * lamp;

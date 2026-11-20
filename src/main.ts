@@ -16,6 +16,12 @@ import { Aftermovie } from './scene/aftermovie';
 import { buildStorsalKonsert } from './scene/storsalKonsert';
 import { buildRevyer, REVYER } from './scene/revy';
 import { buildMimre, MIMRE, MIMRE_VIEWS } from './scene/mimre';
+import { createWalk } from './scene/walk';
+import { buildLysbord, PRESETS } from './scene/lysbord';
+import { createLightDeskUI } from './ui/lightDesk';
+import { createHandControl } from './ui/handControl';
+import { buildTyven } from './scene/tyven';
+import { createMusicCard, createTyvHud } from './ui/tyvSpill';
 import { prepareMapRoads, texturePlate } from './scene/kartVeier';
 import { buildParkTrees } from './scene/parkTraer';
 import { createCinematic } from './scene/cinematic';
@@ -65,10 +71,95 @@ sal.group.getObjectByName('salen')!.add(salKonsert.group);
 const revy = buildRevyer(sal.rig);
 sal.group.getObjectByName('salen')!.add(revy.group);
 // Mimrestund (se mimre.ts): stua på gulvet og filmvisningen av revyen. YouTube-laget ligger bak canvas.
-const mimre = buildMimre(sal.rig, sal.group.getObjectByName('storsalen-lys') ?? null);
+const mimre = buildMimre(sal.rig);
 sal.group.getObjectByName('salen')!.add(mimre.group);
 app.insertBefore(mimre.cssElement, renderer.domElement);
-mimre.setStage(revy.group);
+// lysbordet på teknikkplassen (se lysbord.ts): eier salslyset; Mimrestund demper gjennom det
+const lysbord = buildLysbord(sal.rig, sal.group.getObjectByName('storsalen-lys') ?? null);
+sal.group.getObjectByName('salen')!.add(lysbord.group);
+lysbord.setStage(revy.group);
+const syncDesk = () => deskUI.setState({ preset: lysbord.preset, master: lysbord.master, follow: lysbord.follow, disco: lysbord.disco, hand: hand.active, game: !!tyvGame });
+
+// --- Minispillet «Fang Kirsebærtyven» (se tyven.ts): startes fra lysbordet ---
+/** Musikken (YouTube). Ved ca. 3,5 s kommer lyden av at lyset skrus av: da går salen i blackout. */
+const TYV_MUSIC = 'HhHwnrlZRus';
+const TYV_BLACKOUT_AT = 3.5;
+const tyven = buildTyven();
+sal.group.getObjectByName('salen')!.add(tyven.group);
+const music = createMusicCard();
+const tyvHud = createTyvHud({ onStop: () => stopTyv(), onAgain: () => startTyv() });
+let tyvGame: { t: number; dark: boolean } | null = null;
+tyven.onScore = (_s, bonus) => tyvHud.caught(bonus);
+function startTyv() {
+  if (mode !== 'storsalen' || !revy.current) return;
+  if (mimre.playing) mimre.stop();
+  tyvHud.hideEnd();
+  lysbord.setFollow(true);
+  music.play(TYV_MUSIC);
+  tyvGame = { t: 0, dark: false };
+  tyven.stop();
+  // alt spillet viser bygges på grafikkortet nå (mens inspisienten roper «stå by»), så det ikke hakker
+  // første gang tyven, konfettien eller følgespoten vises
+  for (const t of tyven.textures) renderer.initTexture(t);
+  tyven.warm(true);
+  lysbord.warm(true);
+  renderer.compile(scene, camera);
+  tyven.warm(false);
+  lysbord.warm(false);
+  tyvHud.set(0, 60);
+  tyvHud.show(true);
+  tyvHud.cue('Stå by lys …', 3200);
+  deskUI.close(); // se salen (panelet åpnes igjen med E)
+  syncDesk();
+}
+function stopTyv(finished = false) {
+  if (!tyvGame) return;
+  const score = tyven.score;
+  tyvGame = null;
+  tyven.stop();
+  music.stop();
+  lysbord.setPreset('normal');
+  tyvHud.show(false);
+  if (finished) tyvHud.finish(score);
+  syncDesk();
+}
+// håndstyring av følgespoten med webkameraet (ui/handControl.ts)
+const hand = createHandControl(() => setHand(false));
+function setHand(on: boolean) {
+  if (on) {
+    lysbord.setFollow(true);
+    void hand.start();
+  } else {
+    hand.stop();
+    lysbord.setIris(0.5);
+  }
+  syncDesk();
+}
+/** Retningen til følgespoten da hånden tok tak (yaw/pitch i verden). */
+const handBase = { yaw: 0, pitch: 0 };
+const handDir = new THREE.Vector3();
+const handPos = new THREE.Vector3();
+const deskUI = createLightDeskUI({
+  presets: PRESETS,
+  onPreset: (id) => (lysbord.setPreset(id), syncDesk()),
+  onMaster: (v) => (lysbord.setMaster(v), syncDesk()),
+  onFollow: (on) => (lysbord.setFollow(on), !on && hand.active ? setHand(false) : syncDesk()),
+  onHand: (on) => setHand(on),
+  onGame: () => (tyvGame ? stopTyv() : startTyv()),
+  onDisco: (on) => (lysbord.setDisco(on), syncDesk()),
+  onBlinder: (down) => lysbord.blinder(down),
+});
+syncDesk();
+const deskStand = new THREE.Vector3();
+const deskAim = new THREE.Vector3();
+const deskRay = new THREE.Vector3();
+// gå rundt i salen (førsteperson, se walk.ts): kollisjon mot alt synlig i salen utenom teppet som animeres
+const walk = createWalk({
+  camera,
+  dom: renderer.domElement,
+  root: () => sal.group.getObjectByName('salen')!,
+  skip: (o) => o.name === 'mimre-teppe' || o.name === 'lysbord' || o.name === 'tyven', // lysbordets lamper og discokula er ikke i veien
+});
 
 const exterior = buildExterior(building);
 scene.add(exterior.group);
@@ -556,6 +647,10 @@ let salConcertOn = false;
 async function startSalConcert() {
   if (mode !== 'storsalen' || salConcertOn) return;
   setMimre(false);
+  stopWalk();
+  stopTyv();
+  lysbord.reset(); // konserten styrer lyset selv
+  syncDesk();
   salConcertOn = true;
   revy.suspend(true); // konserten bruker den vanlige scenen
   salKonsert.setOn(true);
@@ -593,6 +688,8 @@ function setRevy(id: string | null) {
   if (mode !== 'storsalen') setMode('storsalen');
   if (revy.current) goStation(sal.stations.findIndex((s) => s.name === 'Gulvet'));
   if (mimre.active) setMimre(false);
+  stopWalk(); // scenen er bygd om
+  stopTyv();
   syncMimre();
 }
 
@@ -602,7 +699,7 @@ const mimreView = (v: { pos: THREE.Vector3; target: THREE.Vector3 }) => {
   return { pos: mimre.group.localToWorld(v.pos.clone()), target: mimre.group.localToWorld(v.target.clone()) };
 };
 function syncMimre() {
-  ui.setMimre({ available: !!(revy.current && MIMRE[revy.current]), on: mimre.active, playing: mimre.playing, sound: mimre.needSound, leaving: mimre.leaving });
+  ui.setMimre({ available: !!(revy.current && MIMRE[revy.current]), on: mimre.active, playing: mimre.playing, sound: mimre.needSound, leaving: mimre.leaving, walking: walk.active });
 }
 /**
  * Vis stua (for revyen som står i salen) eller ta den bort. Med `now` forsvinner den med en gang; ellers
@@ -618,6 +715,7 @@ function setMimre(on: boolean, now = true) {
   if (on === mimre.active) return;
   if (on) {
     stopSalConcert();
+    stopWalk(); // kameraet flyr til stua
     mimre.set(revy.current);
     station = null;
     ui.setStation(null);
@@ -626,8 +724,34 @@ function setMimre(on: boolean, now = true) {
   } else mimre.set(null); // ryddes i onChange
   syncMimre();
 }
+/**
+ * Gå rundt i salen (når en revy står): fra plassen ved siden av sofaen med blikket mot lerretet, eller
+ * fra gulvet midt i salen mot scenen når stua ikke står der.
+ */
+function startWalk() {
+  if (mode !== 'storsalen' || !revy.current) return;
+  fly.active = false;
+  controls.enabled = false;
+  if (mimre.active) {
+    mimre.group.updateWorldMatrix(true, false);
+    const at = mimre.group.localToWorld(new THREE.Vector3(1.0, 0.3, 2.3));
+    walk.start(at, mimre.group.localToWorld(MIMRE_VIEWS.sofa.target.clone()));
+  } else {
+    const st = sal.stations.find((x) => x.name === 'Gulvet')!;
+    walk.start(salToWorld(st.position.clone().setY(0.3)), salToWorld(st.target));
+  }
+  syncMimre();
+}
+function stopWalk() {
+  if (!walk.active) return;
+  walk.stop();
+  walk.target(controls.target, 2.5);
+  controls.enabled = !cineOn && !tourOn; // også under filmen: man står der man gikk og kan se seg rundt
+  syncMimre();
+}
 /** Stua er borte: vidvinkelen, kontrollene og lyset i salen tilbake. */
 function mimreGone() {
+  stopWalk();
   if (mode === 'storsalen' && camera.fov !== 60) {
     camera.fov = 60;
     camera.updateProjectionMatrix();
@@ -640,6 +764,7 @@ function playMimre() {
   if (!mimre.active) setMimre(true);
   if (!mimre.active) return;
   if (mimre.playing) return mimre.stop();
+  if (walk.active) stopWalk(); // tilbake i sofaen
   mimre.play();
   const v = mimreView(MIMRE_VIEWS.sofa);
   flyTo(v.pos, v.target);
@@ -652,7 +777,7 @@ mimre.onChange = () => {
   // under filmen sitter kameraet i sofaen; etterpå kan man se seg rundt igjen
   if (mimre.playing !== mimrePlaying) {
     mimrePlaying = mimre.playing;
-    controls.enabled = !mimrePlaying && !cineOn && !tourOn;
+    controls.enabled = !mimrePlaying && !cineOn && !tourOn && !walk.active;
   }
   syncMimre();
 };
@@ -703,7 +828,9 @@ function stopTour() {
 }
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && tourOn) stopTour();
-  if (e.key === 'Escape' && mimre.playing) mimre.stop();
+  if (e.key === 'Escape' && deskUI.open) return; // lukker lysbordet (lightDesk.ts)
+  if (e.key === 'Escape' && walk.active) stopWalk();
+  else if (e.key === 'Escape' && mimre.playing) mimre.stop();
 });
 
 function setConcert(on: boolean, view = true) {
@@ -1077,6 +1204,8 @@ function goStation(i: number) {
 function setMode(m: Mode) {
   if (m !== 'storsalen') stopSalConcert();
   if (m !== 'storsalen') setMimre(false);
+  if (m !== 'storsalen') stopWalk();
+  if (m !== 'storsalen') stopTyv();
   if (m !== 'ute') place = 'samfundet';
   if (m !== 'ute') dropFocus();
   setHoverVenue(null);
@@ -1137,6 +1266,7 @@ const ui = createUI({
   onMimre: (on) => setMimre(on, on || mimre.leaving),
   onMimrePlay: () => playMimre(),
   onMimreSound: () => mimre.unmute(),
+  onMimreWalk: () => (walk.active ? stopWalk() : startWalk()),
   onMovieFile: (f) => {
     if (place !== 'dodensdal') return;
     movie.load(f);
@@ -1323,6 +1453,8 @@ setMode('ute');
     salKonsert.update(46.5);
     revy.warm(true);
     mimre.warm(true);
+    lysbord.warm(true);
+    tyven.warm(true);
   };
   const restore = () => {
     mode = 'ute';
@@ -1331,6 +1463,8 @@ setMode('ute');
     if (!salConcertOn) salKonsert.setOn(false);
     revy.warm(false);
     mimre.warm(false);
+    lysbord.warm(false);
+    tyven.warm(false);
     scene.fog = fog;
     scene.environment = env;
     outLights.visible = true;
@@ -1376,7 +1510,21 @@ setMode('ute');
 
 // --- Render-løkke ---------------------------------------------------------
 const clock = new THREE.Clock();
+// three.js starter ikke neste frame hvis en frame kaster en feil (da fryser bildet for godt), så hver
+// frame kjøres i try/catch: feilen logges (én gang per melding) og neste frame kommer likevel
+const frameErrors = new Set<string>();
 renderer.setAnimationLoop(() => {
+  try {
+    frame();
+  } catch (e) {
+    const msg = String((e as Error)?.stack ?? e);
+    if (!frameErrors.has(msg)) {
+      frameErrors.add(msg);
+      console.error('Feil i en frame (løkka fortsetter):', e);
+    }
+  }
+});
+function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const k = 1 - Math.exp(-dt * 4);
 
@@ -1407,10 +1555,54 @@ renderer.setAnimationLoop(() => {
   if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
   mimre.update(dt);
   // miljølyset (refleksjonene) i salen dimmes med salslyset under filmen
+  if (!salConcertOn) {
+    // lysbordet: presets, følgespoten mot det man ser på (når man går rundt), og Mimrestund som demper salen
+    let aim: THREE.Vector3 | null = null;
+    if (hand.active) {
+      // håndstyring: spotten flytter seg like mye som hånden fra der den tok tak (ca. 80° over hele bildet)
+      const h = hand.update();
+      if (h.gripStart) {
+        lysbord.followDir(handDir);
+        handBase.yaw = Math.atan2(handDir.x, handDir.z);
+        handBase.pitch = Math.asin(THREE.MathUtils.clamp(handDir.y, -1, 1));
+      }
+      if (h.grip) {
+        const GAIN = 1.4;
+        const yaw = handBase.yaw - h.dx * GAIN;
+        const pitch = THREE.MathUtils.clamp(handBase.pitch - h.dy * GAIN, -1.2, 0.6);
+        handDir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+        lysbord.followPos(handPos);
+        aim = walk.pick(handPos, handDir, deskAim) ?? deskAim.copy(handPos).addScaledVector(handDir, 25);
+        lysbord.setIris(h.near);
+      }
+    } else if (walk.active) aim = walk.pick(camera.position, camera.getWorldDirection(deskRay), deskAim);
+    lysbord.update(dt, { house: mimre.house, spots: mimre.spots, aim });
+    // minispillet: blackout når lyden i låta kommer (eller etter litt tid hvis spilleren ikke svarer)
+    if (tyvGame) {
+      tyvGame.t += dt;
+      const mt = music.time;
+      if (!tyvGame.dark && ((mt >= 0 && mt >= TYV_BLACKOUT_AT) || tyvGame.t > 9)) {
+        tyvGame.dark = true;
+        lysbord.setPreset('blackout');
+        lysbord.setFollow(true);
+        tyven.start(60);
+        tyvHud.cue('Lys av! Finn tyven!', 1800, true);
+        syncDesk();
+      }
+    }
+    const roundOver = tyven.update(dt, camera, tyvGame?.dark ? lysbord.cone() : null);
+    if (tyvGame?.dark) tyvHud.set(tyven.score, tyven.timeLeft);
+    if (roundOver) stopTyv(true);
+    if (mode === 'storsalen') scene.environmentIntensity = 0.22 * lysbord.env;
+    // «trykk E» når man står ved pulten
+    sal.group.localToWorld(deskStand.copy(lysbord.standAt));
+    const nearDesk = walk.active && mode === 'storsalen' && Math.hypot(camera.position.x - deskStand.x, camera.position.z - deskStand.z) < 2.0 && Math.abs(camera.position.y - deskStand.y - 1.65) < 0.9;
+    if (!nearDesk && hand.active) setHand(false); // kameraet slås av når man går fra pulten
+    deskUI.setNear(nearDesk);
+  } else deskUI.setNear(false);
   if (mimre.active && !salConcertOn && mode === 'storsalen') {
-    scene.environmentIntensity = 0.22 * (0.1 + 0.9 * mimre.house);
     // kameraet zoomer inn på lerretet når filmen begynner (vidvinkelen inne i salen er 60°)
-    const fov = 60 - 26 * mimre.zoom;
+    const fov = walk.active ? 62 : 60 - 26 * mimre.zoom;
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -1469,7 +1661,10 @@ renderer.setAnimationLoop(() => {
     hoverVenue.hlFill.opacity = 0.1 + 0.12 * pulse;
   }
 
-  if (!cineOn && !tourOn) controls.update();
+  if (walk.active) {
+    walk.update(dt);
+    walk.target(controls.target); // blikkpunktet følger med (salen eller Rundhallen, se lookingUnder)
+  } else if (!cineOn && !tourOn) controls.update();
   // tåka følger hvor langt ut kameraet er, så kanten av kartet alltid forsvinner, men nærbildet er klart
   if (scene.fog instanceof THREE.Fog && mode === 'ute') {
     const dist = camera.position.distanceTo(controls.target);
@@ -1477,14 +1672,14 @@ renderer.setAnimationLoop(() => {
     scene.fog.far = scene.fog.near + 1000;
   }
   if (mode === 'storsalen') {
-    if (!cineOn) clampInside(); // cinematic går også ut på galleriet og bak portalen
+    if (!cineOn && !walk.active) clampInside(); // cinematic går også ut på galleriet og bak portalen
     const under = lookingUnder();
     if (under !== salUnder) setSalLevel(under);
   }
 
   renderFrame();
   if (mode === 'storsalen') mimre.renderCss(camera);
-});
+}
 
 // Feilsøking i dev: window.__samf
-if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, mimre, setMimre, playMimre, setCinematic, dalCine, salCine, tour, startTour, stopTour } });
+if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, mimre, setMimre, playMimre, walk, startWalk, stopWalk, lysbord, hand, setHand, tyven, startTyv, stopTyv, setCinematic, dalCine, salCine, tour, startTour, stopTour } });
