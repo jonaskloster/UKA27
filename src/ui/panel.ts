@@ -444,13 +444,14 @@ export function createUI(opts: UIOptions) {
       side.querySelectorAll<HTMLButtonElement>('[data-revy]').forEach((b) => b.classList.toggle('active', (b.dataset.revy || null) === id));
     },
     /** Mimrestunden: knappen vises når revyen har en film; spilleknappen når stua står. */
-    setMimre(s: { available: boolean; on: boolean; playing: boolean; sound: boolean }) {
+    setMimre(s: { available: boolean; on: boolean; playing: boolean; sound: boolean; leaving: boolean }) {
       mimreOn = s.on;
       side.classList.toggle('mimre-avail', s.available);
       side.classList.toggle('mimre-on', s.on);
+      side.classList.toggle('mimre-leaving', s.leaving);
       side.classList.toggle('mimre-sound-on', s.sound);
       mimreBtn.classList.toggle('active', s.on);
-      mimreBtn.innerHTML = s.on ? '<span aria-hidden="true">🛋️</span> Reis deg fra sofaen' : '<span aria-hidden="true">🛋️</span> Mimrestund';
+      mimreBtn.innerHTML = `<span aria-hidden="true">🛋️</span> ${s.leaving ? 'Lyset kommer på …' : s.on ? 'Reis deg fra sofaen' : 'Mimrestund'}`;
       mimrePlayBtn.textContent = s.playing ? '■ Stopp filmen' : '▶ Snurr film';
       mimrePlayBtn.classList.toggle('active', s.playing);
     },

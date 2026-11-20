@@ -950,6 +950,7 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
   let needSound = false;
   let playCheck = -1;
   let warm = false;
+  let leaveAfter = false;
   const tw = { drop: new Tween(0), open: new Tween(0), screen: new Tween(0), beam: new Tween(0), house: new Tween(1), lamp: new Tween(0), spots: new Tween(1), zoom: new Tween(0) };
   let events: { t: number; fn: () => void }[] = [];
   const at = (dt: number, fn: () => void) => events.push({ t: now + dt, fn });
@@ -1035,7 +1036,8 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
     tw.screen.go(0, now, 7.6, 2.8);
     at(10.6, () => {
       sound.stop();
-      setPhase('room');
+      if (leaveAfter) api.set(null); // reiste seg fra sofaen: stua forsvinner når lyset er på igjen
+      else setPhase('room');
     });
   }
 
@@ -1093,6 +1095,7 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
     set(id: string | null) {
       const d = id ? (MIMRE[id] ?? null) : null;
       if (!d) {
+        leaveAfter = false;
         if (phase === 'off') return;
         events = [];
         video.pause();
@@ -1126,6 +1129,7 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
     play() {
       if (!def || (phase !== 'room' && phase !== 'outro')) return;
       events = [];
+      leaveAfter = false;
       video.muted = false;
       const prep = prepareVideo(def);
       sound.start();
@@ -1149,6 +1153,19 @@ export function buildMimre(rig: SalRig, roomLights: THREE.Object3D | null) {
       at(11.2, () => sound.beep());
       // filmen starter når nedtellingen er ferdig (og videoen er funnet)
       at(13.2, () => void prep.then(() => phase === 'count' && startFilm()));
+    },
+    /** Reis deg fra sofaen: går filmen, avsluttes den som når den er ferdig (teppet lukkes, lyset
+     * kommer gradvis på, lerretet heises opp), og stua forsvinner etterpå. Ellers forsvinner den med en gang. */
+    leave() {
+      if (phase === 'intro' || phase === 'count' || phase === 'film' || phase === 'outro') {
+        leaveAfter = true;
+        if (phase === 'outro') changed();
+        else outro();
+      } else api.set(null);
+    },
+    /** Stua forsvinner når filmen er avsluttet. */
+    get leaving() {
+      return leaveAfter && phase !== 'off';
     },
     /** Stopp filmen (teppet lukkes og lyset kommer på). */
     stop() {

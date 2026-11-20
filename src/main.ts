@@ -602,11 +602,19 @@ const mimreView = (v: { pos: THREE.Vector3; target: THREE.Vector3 }) => {
   return { pos: mimre.group.localToWorld(v.pos.clone()), target: mimre.group.localToWorld(v.target.clone()) };
 };
 function syncMimre() {
-  ui.setMimre({ available: !!(revy.current && MIMRE[revy.current]), on: mimre.active, playing: mimre.playing, sound: mimre.needSound });
+  ui.setMimre({ available: !!(revy.current && MIMRE[revy.current]), on: mimre.active, playing: mimre.playing, sound: mimre.needSound, leaving: mimre.leaving });
 }
-/** Vis stua (for revyen som står i salen) eller ta den bort. */
-function setMimre(on: boolean) {
+/**
+ * Vis stua (for revyen som står i salen) eller ta den bort. Med `now` forsvinner den med en gang; ellers
+ * avsluttes en film som går først (lyset kommer gradvis på og lerretet heises opp, som når filmen er ferdig).
+ */
+function setMimre(on: boolean, now = true) {
   on = on && mode === 'storsalen' && !!revy.current && !!MIMRE[revy.current];
+  if (!on && !now && mimre.active && !mimre.leaving) {
+    mimre.leave();
+    syncMimre();
+    return;
+  }
   if (on === mimre.active) return;
   if (on) {
     stopSalConcert();
@@ -615,16 +623,17 @@ function setMimre(on: boolean) {
     ui.setStation(null);
     const v = mimreView(MIMRE_VIEWS.room);
     flyTo(v.pos, v.target);
-  } else {
-    mimre.set(null);
-    if (mode === 'storsalen' && camera.fov !== 60) {
-      camera.fov = 60;
-      camera.updateProjectionMatrix();
-    }
-    controls.enabled = !cineOn && !tourOn;
-    applyLook();
-  }
+  } else mimre.set(null); // ryddes i onChange
   syncMimre();
+}
+/** Stua er borte: vidvinkelen, kontrollene og lyset i salen tilbake. */
+function mimreGone() {
+  if (mode === 'storsalen' && camera.fov !== 60) {
+    camera.fov = 60;
+    camera.updateProjectionMatrix();
+  }
+  controls.enabled = !cineOn && !tourOn;
+  applyLook();
 }
 /** Snurr film (kameraet setter seg i sofaen), eller stopp den. */
 function playMimre() {
@@ -636,7 +645,10 @@ function playMimre() {
   flyTo(v.pos, v.target);
 }
 let mimrePlaying = false;
+let mimreWasActive = false;
 mimre.onChange = () => {
+  if (mimreWasActive && !mimre.active) mimreGone();
+  mimreWasActive = mimre.active;
   // under filmen sitter kameraet i sofaen; etterpå kan man se seg rundt igjen
   if (mimre.playing !== mimrePlaying) {
     mimrePlaying = mimre.playing;
@@ -1121,7 +1133,8 @@ const ui = createUI({
   onSalConcert: (on) => (on ? void startSalConcert() : stopSalConcert()),
   revyer: REVYER,
   onRevy: (id) => setRevy(id),
-  onMimre: (on) => setMimre(on),
+  // «Reis deg fra sofaen»: filmen avsluttes pent; trykker man igjen, forsvinner stua med en gang
+  onMimre: (on) => setMimre(on, on || mimre.leaving),
   onMimrePlay: () => playMimre(),
   onMimreSound: () => mimre.unmute(),
   onMovieFile: (f) => {

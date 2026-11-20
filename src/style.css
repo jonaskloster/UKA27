@@ -91,6 +91,7 @@ p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
 .side.mimre-on .mimre-hint { display: none; }
 .mimre-on-only { display: none; }
 .side.mimre-on .mimre-on-only { display: flex; }
+.side.mimre-leaving .mimre-on-only { display: none; }
 .mimre-sound { display: none; }
 .side.mimre-sound-on .mimre-sound { display: block; }
 /* YouTube-spilleren til Mimrestund ligger bak canvas (lerretet er et hull i bildet) */
