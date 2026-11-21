@@ -1766,6 +1766,7 @@ function histReset() {
   setGroundWithout([]);
   setTrafonEgen(true);
   sky.group.visible = true;
+  sal.rig.teknikk.visible = true;
   if (hist.noDal) {
     hist.noDal = false;
     applyVisibility();
@@ -1810,6 +1811,7 @@ function histScene(s: HistStop) {
   if (LED_SKJERM) LED_SKJERM.visible = aar >= 2018;
   setEra(aar);
   setTrafonEgen(aar >= 1995); // Samfundet kjøpte Trafon i 1995, før det står kartets hvite kloss der
+  sal.rig.teknikk.visible = aar >= 1977; // Storsalen: ingen høyttalere, trosser, åttekant eller infoskjermer før 1977
   sky.group.visible = aar >= 1991; // lyskasterne på taket: ikke på de eldste stoppene (de svevde i lufta før huset sto)
   hist.noDal = aar < 2009; // festivalteltet i Dødens dal kom i 2009
   applyVisibility();

@@ -150,6 +150,8 @@ export interface SalRig {
   /** Scenegulvet (buen r = 9 m) og de små trappene ned på hver side: revyene skjuler dem og bygger ut scenen. */
   stage: THREE.Mesh;
   stageStairs: THREE.Mesh[];
+  /** Den tekniske riggen (høyttalerne, trossene, åttekanten og infoskjermene): skjult i historien før den kom. */
+  teknikk: THREE.Group;
 }
 
 export interface Station {
@@ -301,6 +303,9 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
   const black = mat(0x111114, { roughness: 0.7 });
 
   let projectorMat: THREE.MeshStandardMaterial | null = null;
+  // den tekniske riggen i én gruppe, så historien kan ta den bort (Storsalen før 1977 hadde ingen)
+  const rigG = new THREE.Group();
+  rigG.name = 'teknisk-rigg';
   const blinderFix: THREE.Object3D[] = [];
   let blinderMat: THREE.MeshStandardMaterial | null = null;
 
@@ -816,7 +821,7 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
       }
       scr.position.copy(polar(sr, a, sy));
       scr.rotation.y = yaw;
-      G.add(scr);
+      rigG.add(scr); // teknikk: skjult i historien sammen med riggen
     }
   }
   // galleriet bak søylene: gulv, himling, yttervegg med monogramvinduene, endevegger ved scenetårnene
@@ -1004,7 +1009,7 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
       [5.62, 8.35, 1.0, -4.0], // nord: posisjon og punktet den peker mot
       [-3.79, 9.31, 1.0, -4.0], // sør (speilet om sceneaksen)
     ];
-    G.add(
+    rigG.add(
       buildLineArrays(
         spots.map(([x, z, tx, tz]) => ({ x, y: ceilAt(Math.hypot(x, z)) - 0.05, z, yaw: aimYaw(x, z, tx, tz) })),
         { scale: 0.65, drop: 0.9, fields: 2 }, // to grillfelt per kasse, så hengen ser mindre ut
@@ -1062,7 +1067,18 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
   }
   G.add(wallSeg([pN[0], pN[1]], [sx[1], pN[1]], 0, H, dark)); // portalvegg nord for åpningen
   G.add(wallSeg([pS[0], pS[1]], [sx[0], pS[1]], 0, H, dark)); // og sør
-  G.add(wallSeg([pN[0], pN[1]], [pS[0], pS[1]], portalTop, H, dark)); // over portalen
+  {
+    // over portalen: rett vegg langs korden mellom portalhjørnene. Midt på ligger korden nesten på frisen
+    // (r ≈ 11,47 mot 11,45), så veggen skyves inn mot scenen; ellers stikker den ut som en svart boks i frisen.
+    const ux = pS[0] - pN[0];
+    const uz = pS[1] - pN[1];
+    const ul = Math.hypot(ux, uz);
+    const off = 0.125 + 0.1; // halve tykkelsen + klaring
+    const nx2 = (uz / ul) * off; // normalen inn mot scenen (bort fra salens sentrum)
+    const nz2 = (-ux / ul) * off;
+    const sgn = Math.sign(nx2 * (pN[0] + pS[0]) + nz2 * (pN[1] + pS[1])) || 1;
+    G.add(wallSeg([pN[0] + sgn * nx2, pN[1] + sgn * nz2], [pS[0] + sgn * nx2, pS[1] + sgn * nz2], portalTop, H, dark));
+  }
   {
     const cs = new THREE.Shape(
       ([[sx[0], pS[1]], [sx[0], nz], [nx, nz], [nx, SAL.stageBack], [sx[1], SAL.stageBack], [sx[1], pN[1]]] as [number, number][]).map(([x, z]) => new THREE.Vector2(x, -z)),
@@ -1180,14 +1196,14 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
     const mid = at(span / 2, 0.5);
     tr.position.set(mid.x, tY, mid.y);
     tr.rotation.y = yaw;
-    G.add(tr);
+    rigG.add(tr);
     const cable = new THREE.CylinderGeometry(0.008, 0.008, H - tY, 4);
     const steel = mat(0x55585e, { roughness: 0.4, metalness: 0.8 });
     for (const u of [0.15, 0.85]) {
       const c = new THREE.Mesh(cable, steel);
       const p = at(span * u, 0.5);
       c.position.set(p.x, (tY + H) / 2, p.y);
-      G.add(c);
+      rigG.add(c);
     }
     const housing = mat(0x141518, { roughness: 0.45, metalness: 0.5 });
     const lamp = new THREE.MeshStandardMaterial({ color: 0x2a2620, emissive: 0xffd9a0, emissiveIntensity: 0.25, roughness: 0.2, metalness: 0.3 });
@@ -1243,7 +1259,7 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
       ],
       ceilingAt: (r) => (r < SAL.ringR ? kransCeilingY(r) : tentCeilingY(r)),
   });
-  G.add(octo);
+  rigG.add(octo);
   // Den rette trussen foran høyttalerne: på tvers av sceneaksen, litt ut fra scenen
   {
     const len = 11;
@@ -1252,7 +1268,7 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
     const tr = truss(len, 7, stageAim);
     tr.position.copy(onAxis(along, 0, y));
     tr.rotation.y = rad(90 - AXIS); // trussens lokale x på tvers av sceneaksen
-    G.add(tr);
+    rigG.add(tr);
     const cable = new THREE.CylinderGeometry(0.008, 0.008, 1, 4);
     for (const s of [-len / 2 + 0.4, len / 2 - 0.4]) {
       const p = onAxis(along, s, y);
@@ -1260,9 +1276,10 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
       const c = new THREE.Mesh(cable, black);
       c.scale.y = top - y;
       c.position.set(p.x, (top + y) / 2, p.z);
-      G.add(c);
+      rigG.add(c);
     }
   }
+  G.add(rigG);
   G.updateMatrixWorld(true);
   G.traverse((obj) => {
     const aim = obj.userData.aim as THREE.Vector3 | undefined;
@@ -1337,7 +1354,8 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
   for (const c of [...G.children]) if (c.name !== 'rundhallen') salen.add(c);
   G.add(salen);
   const movers = octo.userData.movers as THREE.Group[];
-  mergeStatic(salen, [...movers, stage, ...stageStairs]);
+  mergeStatic(salen, [...movers, stage, ...stageStairs, rigG]);
+  mergeStatic(rigG, movers); // riggen slås sammen for seg, så den kan skjules
   const rig: SalRig = {
     movers,
     pars,
@@ -1350,6 +1368,7 @@ export function buildStorsalen(): { group: THREE.Group; stations: Station[]; rig
     seats: { mesh: seatMesh!, up: seatPos, down: seatDown, at: seatAt },
     stage,
     stageStairs,
+    teknikk: rigG,
   };
   return { group: G, stations, rig };
 }
