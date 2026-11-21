@@ -6,7 +6,7 @@ import { buildStorsalen, SAL } from './scene/storsalen';
 import { RUNDHALL } from './scene/rundhallen';
 import { GANG, gangFloorLocal, gangToLocal, gangToWorld, localToGang } from './scene/gangen';
 import { VENUES, KIND_COLOR, KIND_LABEL, KIND_SINGLE, type VenueDef } from './data/venues';
-import { SYNLIGHET } from './data/synlighet';
+import { SYNLIGHET, type SynDef } from './data/synlighet';
 import { roomElevation, type Point2, type VisibilitySpot } from './data/types';
 import { buildExterior, buildSlabs } from './scene/exterior';
 import { buildDodensDal, dalToWorld, worldToDal, SITE } from './scene/dodensDal';
@@ -37,7 +37,8 @@ import { TRAFON } from './scene/trafon';
 import { configureRenderer, makeEnvironments, outdoorLights } from './scene/look';
 import { createUI, type Mode } from './ui/panel';
 import { createFeedback } from './ui/feedback';
-import { createVisning, type PresStep } from './ui/visning';
+import { createVisning } from './ui/visning';
+import type { NlView } from './ui/naringsliv';
 import { createHvaErUka } from './scene/hvaErUka';
 import type { HistStop } from './data/historie';
 import './style.css';
@@ -963,7 +964,7 @@ function dropFocus() {
 
 function setHoverVenue(id: string | null) {
   const v = id ? venues.get(id) ?? null : null;
-  if (hoverVenue) hoverVenue.hl.visible = false;
+  if (hoverVenue) hoverVenue.hl.visible = glowIds.includes(hoverVenue.def.id); // lyser fortsatt hvis kapitlet lyser
   hoverVenue = v && v !== focus && mode === 'ute' && (v.def.site ?? 'samfundet') === place ? v : null;
   if (hoverVenue) hoverVenue.hl.visible = true;
 }
@@ -1352,6 +1353,7 @@ const ui = createUI({
   onVenue: focusVenue,
   onSyn: focusSyn,
   onNyVisning: () => visning.set('start'),
+  onNaringsliv: () => visning.set('naringsliv'),
   onVenueHover: setHoverVenue,
   onVenueEnter() {
     const st = focus?.def.station;
@@ -1461,17 +1463,39 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
   }
 });
 
-// --- Ny visning: startsiden og Partner-presentasjonen (ui/visning.ts) -----------
-// Dagens meny er Backstage. Presentasjonen viser hvert synlighetssted i modellen (lokalet i røntgen eller
-// kameravinkelen i Dødens dal); steder som ikke er merket ennå, og åpningen, viser huset fra oversikten.
-function presentStep(s: PresStep) {
+// --- Ny visning: startsiden og Næringsliv (ui/visning.ts, ui/naringsliv.ts) -----------
+// Dagens meny er Backstage. I Næringsliv står prospektet i fokus, og modellen illustrerer siden som er åpen:
+// forsiden og innholdet viser huset som snurrer sakte, et kapittel lyser opp alle stedene sine gjennom bygget
+// (Dødens dal vises utenfra), og et valgt sted vises i røntgen eller fra kameravinkelen i Dødens dal.
+function nlView(v: NlView) {
   if (tourOn) stopTour();
-  if (s.kind === 'syn' && (s.syn.dalView || (s.syn.venue && venues.has(s.syn.venue)))) focusSyn(s.syn.id);
-  else {
-    ui.showSyn(null);
+  ui.showSyn(null);
+  if (v.kind === 'produkt') {
+    setVenueGlow([]);
+    controls.autoRotate = false;
+    if (v.syn.dalView || (v.syn.venue && venues.has(v.syn.venue))) focusSyn(v.syn.id);
+    else if (v.chapter.id === 'dal') goPlace('dodensdal');
+    else goOutStation(0);
+  } else if (v.kind === 'kapittel' && v.chapter.id === 'dal') {
+    setVenueGlow([]);
+    controls.autoRotate = false;
+    goPlace('dodensdal');
+  } else {
     goOutStation(0);
+    // prospektet dekker venstre halvdel, så huset vises litt lenger unna enn i oversikten (hele huset i bildet)
+    const ev = exteriorView();
+    flyTo(ev.target.clone().add(ev.pos.clone().sub(ev.target).multiplyScalar(1.35)), ev.target);
+    const ids = v.kind === 'kapittel' ? [...new Set(v.chapter.items.map((d) => d.venue).filter((id): id is string => !!id && venues.has(id)))] : [];
+    setVenueGlow(ids);
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.3;
   }
-  resize(); // kortet kan ha endret høyde (mobil)
+  ui.showSyn(null); // kortet i dagens meny hører ikke hjemme her (prospektet viser teksten selv)
+  requestAnimationFrame(resize); // siden kan ha endret bredde (et sted vises som et smalere kort)
+}
+/** Musa over et sted i prospektet: lokalet pulserer i modellen. */
+function nlHover(d: SynDef | null) {
+  setHoverVenue(d?.venue && !d.dalView ? d.venue : null);
 }
 // Opplev UKA: filmen «Hva er UKA?» (scene/hvaErUka.ts). Stedene byttes mens bildet er svart; kameraet styres
 // av filmen hver frame (se frame()), og når den er ferdig tar cinematic over konserten bak sluttkortet.
@@ -1765,7 +1789,10 @@ function flyToCirkus(pos: [number, number, number], target: [number, number, num
   flyArc(c.localToWorld(new THREE.Vector3(...pos)), c.localToWorld(new THREE.Vector3(...target)));
   return true;
 }
+/** Lokalene som lyser gjennom bygget samtidig (historien og kapitlene i Næringsliv). */
+let glowIds: string[] = [];
 function setVenueGlow(ids: string[]) {
+  glowIds = ids;
   for (const v of venues.values()) v.hl.visible = ids.includes(v.def.id) || v === hoverVenue;
 }
 /**
@@ -2020,9 +2047,14 @@ function histScene(s: HistStop) {
 }
 
 const visning = createVisning({
-  onStep: presentStep,
+  onNlView: nlView,
+  onNlHover: nlHover,
+  hasVenue: (id) => venues.has(id),
   onPresentEnd() {
     ui.showSyn(null);
+    setVenueGlow([]);
+    setHoverVenue(null);
+    controls.autoRotate = false;
     goOutStation(0); // tilbake til oversikten over Samfundet (lukker lokalet som vises)
   },
   onOpplevHome: opplevHome,
@@ -2061,9 +2093,12 @@ function resize() {
   // mobil: panelet er et bunnark, så kameraet sentreres i den synlige delen over det
   const sheetOpen = w <= 700 && side && !side.classList.contains('collapsed') && !document.body.classList.contains('touring');
   let offsetY = sheetOpen ? side.offsetHeight / 2 : 0;
-  // presentasjonen: kortet står til høyre (bunnark på mobil), så kameraet sentreres i resten av bildet
-  // (samme for kortet i Historien til UKA)
-  const pcard = document.body.classList.contains('presenting') ? document.querySelector<HTMLElement>('.pres-card') : document.querySelector<HTMLElement>('.hist:not(.hidden) .hist-card');
+  // Næringsliv: prospektet står til venstre (bunnark på mobil), så kameraet sentreres i resten av bildet
+  const nlPage = document.querySelector<HTMLElement>('.nl:not(.hidden) .nl-page');
+  if (nlPage && w > 700) offset = (nlPage.offsetLeft + nlPage.offsetWidth) / 2;
+  else if (nlPage) offsetY = (h - nlPage.offsetTop) / 2;
+  // kortet i Historien til UKA står til høyre (bunnark på mobil)
+  const pcard = document.querySelector<HTMLElement>('.hist:not(.hidden) .hist-card');
   if (pcard && w > 700) [offset, offsetY] = [-(w - pcard.offsetLeft) / 2, 0];
   else if (pcard) [offset, offsetY] = [0, (h - pcard.offsetTop) / 2];
   camera.setViewOffset(w, h, -offset, offsetY, w, h);
@@ -2392,7 +2427,7 @@ function frame() {
 // Feilsøking i dev: window.__samf
 if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, mimre, setMimre, playMimre, walk, startWalk, stopWalk, lysbord, hand, setHand, tyven, startTyv, stopTyv, setCinematic, dalCine, salCine, tour, startTour, stopTour, fw, jub, jubState } });
 
-// visningen fra adressen: Opplev UKA uten parameter, ellers ?visning=backstage (utviklermenyen), start eller partner
+// visningen fra adressen: Opplev UKA uten parameter, ellers ?visning=backstage (utviklermenyen), start eller naringsliv
 {
   const v = visning.fromUrl();
   if (v !== 'backstage') visning.set(v);

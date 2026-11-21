@@ -142,10 +142,12 @@ export const SYNLIGHET: SynDef[] = [
     id: 'tyskland',
     name: 'Tyskland-trappen',
     group: 'vegg',
-    where: 'Trappen fra Rundhallen til Storsalen',
-    text: 'Trappen alle går opp til Storsalen. Under revyen og konsertene står køen inn til salen langs veggen, så et maleri her blir lagt merke til.',
+    where: 'Trappen fra Origo opp til gangen utenfor Knaus',
+    text: 'Trappen fra Origo opp til gangen utenfor Knaus. Mange går her på vei videre i huset, så et maleri på veggen blir lagt merke til.',
     photos: ['veggmaleri-origo.jpg'],
     photoNote: 'Eksempel: veggmaleri i trappen i Origo',
+    venue: 'origo',
+    exact: false,
   },
   {
     id: 'rotunde-klubben',
@@ -206,13 +208,12 @@ export const SYNLIGHET: SynDef[] = [
   },
   {
     id: 'enkel-plakat',
-    name: 'Håndmalte plakater i trappene',
+    name: 'Håndmalte plakater i Ryttergangen',
     group: 'plakat',
-    where: 'Trappene fra Origo til Selskapssiden og Klubben',
-    text: 'Håndmalte plakater (120 × 80 cm) langs trappene opp fra Origo, der alle går på vei til Selskapssiden og Klubben.',
+    where: 'Ryttergangen, fra Rundhallen opp til Origo',
+    text: 'Håndmalte plakater (120 × 80 cm) langs Ryttergangen, den lange, slake trappa fra Rundhallen opp til Origo, der svært mange går forbi i løpet av en kveld.',
     photos: ['enkel-plakat.jpg'],
-    venue: 'origo',
-    exact: false,
+    venue: 'gangen',
   },
 
   // ---------- Dødens dal ----------

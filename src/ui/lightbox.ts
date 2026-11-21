@@ -1,7 +1,7 @@
 import { synPhoto } from '../data/synlighet';
 
 /*
- * Bildevisning over hele skjermen for bildene fra produktarkene (synlighetskortene og Partner-presentasjonen).
+ * Bildevisning over hele skjermen for bildene fra produktarkene (synlighetskortene og Næringsliv-presentasjonen).
  * Bla med knappene eller piltastene, lukk med Esc, krysset eller klikk på bildet/bakgrunnen.
  */
 

@@ -47,8 +47,10 @@ interface UIOptions {
   venues: VenueItem[];
   onPlace(p: PlaceId): void;
   onVenue(id: string | null): void;
-  /** «Ny visning»: startsiden med inngangene Opplev UKA, Partner og Backstage. */
+  /** «Ny visning»: startsiden med inngangene Opplev UKA, Næringsliv og Backstage. */
   onNyVisning(): void;
+  /** Næringsliv: prospektet for bedrifter (ui/naringsliv.ts). */
+  onNaringsliv(): void;
   /** Et synlighetssted er valgt i lista (eller kortet lukkes med null). */
   onSyn(id: string | null): void;
   onVenueHover(id: string | null): void;
@@ -158,7 +160,7 @@ export function createUI(opts: UIOptions) {
       <div>
         <h1 class="brand-logo"><svg viewBox="0 0 2000 561" role="img" aria-label="UKA"><path d="M0 0H244V250A30 30 0 0 0 304 250V0H549V280A274.5 274.5 0 0 1 0 280Z"/><path d="M609 0H855V185L968 0H1229L1062 280L1229 561H968L855 376V561H609Z"/><path d="M1454 0H1805L2000 561H1724L1629 282L1535 561H1259Z"/></svg></h1>
         <p class="brand-tag">Det du har ventet på</p>
-        <p class="muted">Lokaler og synlighet for partnere</p>
+        <p class="muted">Lokaler og synlighet for næringslivet</p>
       </div>
       <button class="icon" data-collapse title="Skjul panelet" aria-label="Skjul panelet">‹</button>
     </header>
@@ -170,7 +172,8 @@ export function createUI(opts: UIOptions) {
         <b>Dødens dal</b><span>Konserttelt · 6&nbsp;400 plasser</span>
       </button>
     </nav>
-    <button class="ny-visning" data-ny-visning><b>✦ Ny visning</b><span>Opplev UKA · Partner · Backstage</span></button>
+    <button class="ny-visning" data-ny-visning><b>✦ Ny visning</b><span>Opplev UKA · Næringsliv · Backstage</span></button>
+    <button class="nl-open" data-naringsliv><b>Næringsliv</b><span>Prospektet: fem måter å bli synlig på under UKA</span></button>
     <div class="tour-row">
       <button class="tour-btn" data-tour><b><i>▶</i>Veien til Dødens dal</b></button>
       <button class="tour-fs-start" data-tour-fs title="Veien til Dødens dal i fullskjerm" aria-label="Veien til Dødens dal i fullskjerm">${FS_ICON}</button>
@@ -304,6 +307,7 @@ export function createUI(opts: UIOptions) {
     b.onpointerleave = () => opts.onVenueHover(null);
   });
   side.querySelector<HTMLButtonElement>('[data-ny-visning]')!.onclick = () => opts.onNyVisning();
+  side.querySelector<HTMLButtonElement>('[data-naringsliv]')!.onclick = () => opts.onNaringsliv();
   side.querySelectorAll<HTMLButtonElement>('[data-syn]').forEach((b) => {
     b.onclick = () => opts.onSyn(b.classList.contains('active') ? null : b.dataset.syn!);
     const v = b.dataset.synVenue;

@@ -201,7 +201,7 @@ endre en synlighetsflate eller pris, skal det bare være å redigere data.
 4. **Synlighet (startet)** – lista «Synlighet» i panelet viser stedene fra produktarkene for UKA-27
    (`src/data/synlighet.ts`, bilder i `public/synlighet/`), med bilde, kort tekst og lokalet eller
    kameravinkelen i modellen. Med vilje uten priser. **Neste:** merke flatene som mangler i modellen
-   (Vollan, Tyskland-trappen, de fem rotundene, Storsal-barene, toalettene, kransen og plakattrappene),
+   (Vollan, Tyskland-trappen, de fem rotundene, Storsal-barene, toalettene og kransen),
    og plassere de fem stedene i Dødens dal nøyaktig (skiltet ved utgangen og gjerdet ved urinalene finnes ikke i modellen).
 5. **Salgsfunksjoner** – filtrer på type/pris, "pakker" som lyser opp flere flater, kamera-turer til hver flate, delbar lenke til en flate.
 6. **Polish** – dører/vinduer, enkle møbler/scener, fasade, etiketter i 3D, mobil.
