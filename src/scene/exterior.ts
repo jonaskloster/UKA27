@@ -1252,12 +1252,12 @@ function surroundings(data: Building) {
   // Bakken følger terrenget (stiger mot øst, se terrain.ts). Inne i bygningene (mer enn 1,7 m
   // innenfor veggen) senkes den under laveste kjeller, så den ikke stikker opp gjennom gulvene
   // når bygget snittes. Nær veggene beholder den terrenghøyden, så overgangen skjules av muren.
-  const inward: ((x: number, z: number) => number)[] = [];
+  const inward: { id: string; f: (x: number, z: number) => number }[] = [];
   for (const m of data.massing ?? []) {
     if (m.circle) {
       const [cx, cz] = m.circle.center;
       const r = m.circle.radius;
-      inward.push((x, z) => r - Math.hypot(x - cx, z - cz));
+      inward.push({ id: m.id, f: (x, z) => r - Math.hypot(x - cx, z - cz) });
     } else if (m.id === 'nybygg' && m.outline) {
       // nybygget: bare glassetasjens fotavtrykk (1,6 m inne under teglen, og først øst for foajeen).
       // Under utkragingen sørvest for foajeen er det åpen forplass.
@@ -1268,20 +1268,40 @@ function surroundings(data: Building) {
       const gx1 = Math.max(...xs) - NB_INSET.north;
       const gz0 = link ? Math.max(...link.map((p) => p[1])) : Math.min(...zs) + 1.6;
       const gz1 = Math.max(...zs) - NB_INSET.east;
-      inward.push((x, z) => (x > gx0 && x < gx1 && z > gz0 && z < gz1 ? Math.min(x - gx0, gx1 - x, z - gz0, gz1 - z) : -1));
+      inward.push({ id: m.id, f: (x, z) => (x > gx0 && x < gx1 && z > gz0 && z < gz1 ? Math.min(x - gx0, gx1 - x, z - gz0, gz1 - z) : -1) });
     } else if (m.outline && ['gammelt-bygg', 'glasstarn', 'glassgarden'].includes(m.id)) {
       const o = m.outline;
-      inward.push((x, z) => {
-        if (!pointInPolygon([x, z], o)) return -1;
-        let d = Infinity;
-        for (let i = 0; i < o.length; i++) d = Math.min(d, segDist([x, z], o[i], o[(i + 1) % o.length]));
-        return d;
+      inward.push({
+        id: m.id,
+        f: (x, z) => {
+          if (!pointInPolygon([x, z], o)) return -1;
+          let d = Infinity;
+          for (let i = 0; i < o.length; i++) d = Math.min(d, segDist([x, z], o[i], o[(i + 1) % o.length]));
+          return d;
+        },
       });
     }
   }
-  const height: HeightFn = (x, z) => (inward.some((f) => f(x, z) > 1.7) ? -5.6 : terrainHeight(x, z));
+  /** Bakken når delene i `absent` ikke står der (historien): jevn bakke i stedet for gropa under dem. */
+  const heightWithout = (absent: string[]): HeightFn => {
+    const parts = inward.filter((p) => !absent.includes(p.id));
+    return (x, z) => (parts.some((p) => p.f(x, z) > 1.7) ? -5.6 : terrainHeight(x, z));
+  };
+  const height = heightWithout([]);
   // bare hullet i kartet over omgivelsene (x −64…64, z −44…84); resten av byen kommer fra kartet
-  G.add(terrainMesh(height, new THREE.MeshStandardMaterial({ color: '#cfcac0', roughness: 1 }), 128));
+  const ground = terrainMesh(height, new THREE.MeshStandardMaterial({ color: '#cfcac0', roughness: 1 }), 128);
+  // historien: bakkehøydene uten gropa under deler som ikke var bygget ennå (main.ts: setGroundWithout).
+  // `null` = ingen grop i det hele tatt (før huset sto der). Delene: id-ene i massing.
+  {
+    const pos = ground.geometry.attributes.position as THREE.BufferAttribute;
+    ground.userData.heightsWithout = (absent: string[] | null) => {
+      const h = absent ? heightWithout(absent) : terrainHeight;
+      const y = new Float32Array(pos.count);
+      for (let i = 0; i < pos.count; i++) y[i] = h(pos.getX(i), pos.getZ(i));
+      return y;
+    };
+  }
+  G.add(ground);
   // Elgeseter gate, Klostergata, Høgskoleveien og fortauet legges etter at kartet er lastet (streets.ts),
   // så de kan følge kartets bakke utenfor hullet
   // trær

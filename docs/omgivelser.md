@@ -19,7 +19,7 @@ en blank vannflate i Nidelva, og Nidarosdomen, Elgeseter bru, Gamle Bybro og Hø
 
 I appen gjør `prepareMapRoads` (`src/scene/kartVeier.ts`) veiene klare: de skyves fram i dybden
 (`polygonOffset`, så de ikke flimrer mot bakken) og kaster ikke skygge.
-Prosjektet tegner ingen gater selv lenger, bare gatelysene foran Samfundet (`src/scene/streets.ts`).
+Prosjektet tegner ingen gater eller gatelys selv.
 Kryss står fast når svingene glattes, så veiene møtes nøyaktig. Fortau som ligger delvis under en kjørebane, skyves ut
 ved siden av den, og gangveier tas bort der de krysser under en kjørebane. I hullet rundt Samfundet ligger
 veiene på prosjektets eget terreng, og veier merket `bridge` i OSM legges på dekket til Elgeseter bru og

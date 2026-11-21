@@ -4,6 +4,7 @@ import type { Massing } from '../data/types';
 import { glow } from './rotunda';
 import { monogramGeometry } from './monogram';
 import { terrainHeight } from './terrain';
+import ukaLogoUrl from '../assets/uka-logo.png';
 import { buildNbInterior } from './nbInterior';
 
 /*
@@ -220,6 +221,54 @@ function curtainTexture() {
   return t;
 }
 
+/**
+ * Lysende UKA-logo bak hullmuren på sørfasaden: hvit logo på gjennomsiktig flate, vendt mot sør (−x).
+ * `x` er flatens plass mellom teglen og den indre veggen, (`z`, `y`) midten, `w` bredden i meter.
+ */
+function facadeLogo(x: number, z: number, y: number, w: number) {
+  const src = { x: 12, y: 15, w: 118, h: 33 }; // selve bokstavene i uka-logo.png (som led.ts)
+  const k = 8;
+  const pad = 6; // litt luft rundt, så glorien ikke klippes
+  const c = document.createElement('canvas');
+  c.width = (src.w + pad * 2) * k;
+  c.height = (src.h + pad * 2) * k;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const img = new Image();
+  img.onload = () => {
+    const g = c.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, src.x, src.y, src.w, src.h, pad * k, pad * k, src.w * k, src.h * k);
+    const d = g.getImageData(0, 0, c.width, c.height);
+    const px = d.data;
+    for (let i = 0; i < px.length; i += 4) {
+      // de røde bokstavene blir hvitt lys (bakgrunnen er hvit/gjennomsiktig i fila)
+      const t = Math.min(1, Math.max(0, (255 - px[i + 1]) / 235)) * (px[i + 3] / 255);
+      px[i] = 255;
+      px[i + 1] = 246;
+      px[i + 2] = 232;
+      px[i + 3] = Math.round(255 * t);
+    }
+    g.putImageData(d, 0, 0);
+    tex.needsUpdate = true;
+  };
+  img.src = ukaLogoUrl;
+  const h = (w * c.height) / c.width;
+  const mat = glow(
+    new THREE.MeshStandardMaterial({ color: '#fff6e8', map: tex, emissive: 0xffffff, emissiveMap: tex, transparent: true, alphaTest: 0.05, depthWrite: false, roughness: 1, side: THREE.DoubleSide }),
+    0.15,
+    3.2,
+  );
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.name = 'nybygg-logo';
+  m.position.set(x, y, z);
+  m.rotation.y = -Math.PI / 2; // flatens forside (+z lokalt) mot −x (sør, mot parken)
+  m.castShadow = m.receiveShadow = false;
+  m.raycast = () => {};
+  return m;
+}
+
 export function buildNewBuilding(m: Massing, tekn: Massing | undefined, link?: Massing) {
   const G = new THREE.Group();
   G.name = 'nybygget';
@@ -244,6 +293,9 @@ export function buildNewBuilding(m: Massing, tekn: Massing | undefined, link?: M
   const inner = innerTextures();
   const innerMat = glow(new THREE.MeshStandardMaterial({ map: inner.map, emissive: 0xffffff, emissiveMap: inner.em, roughness: 0.95 }), 0.0, 0.75);
   G.add(extrude(rrShape(x0 + LAYER, z0 + LAYER, x1 - LAYER, z1 - LAYER, CORNER - LAYER), PIL, eave - 0.05, [roofMat, innerMat], 24));
+  // UKA-logoen i hullmuren mot parken (sør, over den røde veggen med monogrammet): en lysende flate mellom
+  // teglen og den indre veggen, så logoen bare synes som lys gjennom de åpne stussfugene (kveldsillustrasjonen)
+  G.add(facadeLogo(x0 + LAYER * 0.55, 53.2, PIL + 4.1, 12.6));
   // underside av teglvolumet (over søyleetasjen)
   const soff = new THREE.ShapeGeometry(rrShape(x0, z0, x1, z1, CORNER), 24);
   soff.rotateX(-Math.PI / 2);

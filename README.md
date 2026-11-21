@@ -70,8 +70,8 @@ npm run dev
   **Omgivelser:** kartet over byen rundt (`public/kontekst/omgivelser.glb`, se `docs/omgivelser.md`) lastes i
   utevisningen: terreng, bygg fra bymodellen, Nidarosdomen og bruene, allerede i prosjektets koordinater.
   Prosjektets eget terreng dekker bare hullet i kartet (128 m). Gatene ligger etter OpenStreetMap
-  (`src/data/streets.ts`): kjørebanene tegnes ikke (i samme lyse stil som kartet), men fortauet foran
-  inngangen og gatelysene står langs Elgeseter gate (`src/scene/streets.ts`), og trær holdes ute av gatene.
+  (`src/data/streets.ts`): kjørebanene tegnes ikke (i samme lyse stil som kartet), og trær holdes ute av
+  gatene.
   Tåka følger hvor langt ut kameraet er, så kanten av kartet ikke synes. Kildene står under «Kilder for
   kartet» nederst i panelet.
   **Dødens dal** (`src/scene/dodensDal.ts`, stedskortet i panelet): UKAs konserttelt på fotballbanen i

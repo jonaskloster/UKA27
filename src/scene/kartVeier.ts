@@ -4,7 +4,7 @@ import * as THREE from 'three';
  * Veinettet i kartet over omgivelsene (meshen `omgivelser_veier` i public/kontekst/omgivelser.glb, se
  * docs/omgivelser.md): gater og gang-/sykkelveier fra OpenStreetMap som en tynn mesh 9–14 cm over bakken,
  * også foran Samfundet (på prosjektets eget terreng) og over bruene, med kryss og fotgjengeroverganger
- * (tools/veier.py). Prosjektet tegner ingen gater selv lenger, bare gatelysene (streets.ts).
+ * (tools/veier.py). Prosjektet tegner ingen gater selv.
  */
 
 const isPart = (o: THREE.Object3D, name: string) => o.name.startsWith(name) || !!o.parent?.name.startsWith(name);

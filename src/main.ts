@@ -12,7 +12,6 @@ import { buildExterior, buildSlabs } from './scene/exterior';
 import { buildDodensDal, dalToWorld, worldToDal, SITE } from './scene/dodensDal';
 const tmpLocal = new THREE.Vector3();
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { buildStreets } from './scene/streets';
 import { Aftermovie } from './scene/aftermovie';
 import { Fireworks } from './scene/fireworks';
 import { buildStorsalKonsert } from './scene/storsalKonsert';
@@ -256,29 +255,17 @@ new GLTFLoader()
     dal.placeOnGround(mapHeight);
     addSamfundetsBygg(gltf.scene, mapHeight); // Trafon i Høgskoleparken (trafon.ts)
     gltf.scene.add(buildParkTrees(mapHeight)); // trærne i Elgeseterparken og Høgskoleparken (parkTraer.ts)
-    // gatene: prosjektets terreng i hullet (x −64…64, z −44…84), kartets bakke utenfor
-    const inHole = (x: number, z: number) => x > -63.5 && x < 63.5 && z > -43.5 && z < 83.5;
-    addStreets((x, z) => (inHole(x, z) ? terrainHeight(x, z) : mapHeight(x, z) ?? terrainHeight(x, z)));
     applyVisibility();
     // kompiler shaderne før skjermen forsvinner, så første bilde ikke hakker
     setLoading(0.97);
     return renderer.compileAsync(scene, camera).catch(() => {});
   })
   .catch(() => {
-    /* uten kartet vises bare Samfundet og teltet, og gatene på prosjektets eget terreng */
-    addStreets(terrainHeight);
+    /* uten kartet vises bare Samfundet og teltet */
   })
   .finally(() => {
     finishLoading(); // logoen fylles helt opp, og skjermen tones ut når den er full
   });
-function addStreets(h: (x: number, z: number) => number) {
-  // ingen gatelys tett inntil rundbygget (ett havnet midt foran plakaten ved Sesam)
-  const rot = (building.massing ?? []).find((m) => m.circle)?.circle;
-  const nearRotunda = (x: number, z: number) => !!rot && Math.hypot(x - rot.center[0], z - rot.center[1]) < rot.radius + 2;
-  const streets = buildStreets(h, nearRotunda);
-  clip(streets);
-  exterior.group.add(streets);
-}
 const plans = buildBuilding(building);
 scene.add(plans.root);
 // «Din logo her»-flatene vises ikke lenger (synlighetsflatene står i kortene og i etasjeplanene)
@@ -303,7 +290,7 @@ const CUT_TOP = bldBox.isEmpty() ? 25 : bldBox.max.y + 0.5;
 const CUT_BOTTOM = Math.min(...building.floors.map((f) => Math.min(f.elevation, f.nbElevation ?? Infinity))) + 0.4;
 let cutHeight: number | null = null; // null = lukket
 /** Historien til UKA: nybygget skjult (før 2024), og huset som vokser opp (0–1, −1 = av). Se histScene. */
-const hist = { noNybygg: false, rise: -1, blackout: false, noSky: false };
+const hist = { noNybygg: false, rise: -1, blackout: false, noSky: false, noDal: false };
 function clip(root: THREE.Object3D) {
   root.traverse((o) => {
     const cd = (o as THREE.Mesh).customDepthMaterial;
@@ -1053,7 +1040,7 @@ function applyVisibility() {
   const atDal = place === 'dodensdal';
   // begge stedene står på kartet og vises samtidig; `place` sier bare hvilket panelet handler om
   exterior.group.visible = ute;
-  dal.group.visible = ute;
+  dal.group.visible = ute && !hist.noDal; // historien: teltet i Dødens dal kom først i 2009
   if (surroundings) surroundings.visible = ute;
   slabs.visible = full;
   sal.group.visible = inside || (ute && (full || (!!focus && !atDal)));
@@ -1061,7 +1048,7 @@ function applyVisibility() {
   for (const [name, g] of interiors)
     g.visible =
       name === 'dodensdal-inne'
-        ? ute // teltet står åpent: innsiden synes gjennom portene hele tiden
+        ? ute && !hist.noDal // teltet står åpent: innsiden synes gjennom portene hele tiden
         : inside
           ? SAL_PARTS.includes(name)
           : name === 'origo-sal'
@@ -1147,26 +1134,8 @@ function planView() {
 let night = false;
 const nightLights = new THREE.Group();
 nightLights.name = 'kveldslys';
-{
-  // gatelys nær rundbygget og varme lyskastere fra bakken mot fasaden (som på kveldsbildet)
-  for (const [x, z] of [[-22, -23.6], [5, -23.6], [-25.1, 2]]) {
-    const l = new THREE.PointLight(0xffcf8a, 160, 38, 2);
-    l.position.set(x, terrainHeight(x, z) + 6.2, z);
-    nightLights.add(l);
-  }
-  const r = 14.3;
-  for (const deg of [205, 238, 270, 302]) {
-    const a = (deg * Math.PI) / 180;
-    // lyskasteren foran inngangen står nærmere og peker bratt opp, så den svarte døra ikke flombelyses
-    const entry = deg === 270;
-    const s = new THREE.SpotLight(0xffb27a, entry ? 420 : 520, 45, 0.85, 1, 2);
-    const lx = salCenter.x + (r + (entry ? 4.5 : 8)) * Math.cos(a);
-    const lz = salCenter.z + (r + (entry ? 4.5 : 8)) * Math.sin(a);
-    s.position.set(lx, terrainHeight(lx, lz) + 0.4, lz);
-    s.target.position.set(salCenter.x + r * Math.cos(a), entry ? 12 : 8, salCenter.z + r * Math.sin(a));
-    nightLights.add(s, s.target);
-  }
-}
+// Ingen egne kveldslys ute for tiden (lyskastere og gatelykter er tatt bort; ytelsen går foran). Gruppa står
+// klar, og slås av og på med kveldsvisningen (applyLook og oppvarmingen av shaderne).
 nightLights.visible = false;
 scene.add(nightLights);
 
@@ -1183,7 +1152,7 @@ function applyLook() {
   fill.intensity = night ? 0.08 : 0.45;
   nightLights.visible = night && mode === 'ute' && !hist.blackout;
   sky.setOn(night && mode === 'ute' && !hist.blackout && !hist.noSky);
-  // gatelysene og lyskasterne står ved Samfundet: slått av i Dødens dal (samme antall lys, ingen nye shadere)
+  // kveldslysene står ved Samfundet: slått av i Dødens dal (samme antall lys, ingen nye shadere)
   nightLights.traverse((o) => {
     const l = o as THREE.Light;
     if (!l.isLight) return;
@@ -1689,6 +1658,40 @@ function setNybygg(on: boolean) {
   for (const o of NB_PARTS) o.visible = on;
   applyVisibility();
 }
+/**
+ * Bakken der huset står (historien, før og mens huset bygges i 1929): ellers er terrenget senket inne i
+ * bygget (exterior.ts: surroundings), og uten huset ble det et hull i bakken. Bytter høydene i terrenget.
+ */
+const GROUND = exterior.group.getObjectByName('terreng') as THREE.Mesh | undefined;
+const groundCache = new Map<string, Float32Array>();
+let groundKey = '';
+/** `absent`: delene (massing-id) som ikke står der; `null` = hele huset borte (jevn bakke overalt). */
+function setGroundWithout(absent: string[] | null) {
+  const key = absent ? absent.join(',') : '*';
+  const fn = GROUND?.userData.heightsWithout as ((a: string[] | null) => Float32Array) | undefined;
+  if (!GROUND || !fn || key === groundKey) return;
+  groundKey = key;
+  let y = groundCache.get(key);
+  if (!y) groundCache.set(key, (y = fn(absent)));
+  const pos = GROUND.geometry.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) pos.setY(i, y[i]);
+  pos.needsUpdate = true;
+  GROUND.geometry.computeVertexNormals();
+  GROUND.geometry.computeBoundingSphere();
+}
+/**
+ * Trafon (historien): Samfundets egen modell fra 1995, da Samfundet kjøpte bygget. Før det står kartets hvite
+ * kloss der (samfundetsBygg.ts tar vare på den som «trafon-kart»). Kartet lastes etter modellen, så de slås opp her.
+ */
+const trafonBytte = { timer: 0 };
+function setTrafonEgen(on: boolean) {
+  clearTimeout(trafonBytte.timer);
+  const t = surroundings?.getObjectByName('trafon');
+  const k = surroundings?.getObjectByName('trafon-kart');
+  if (!t || !k) return;
+  t.visible = on;
+  k.visible = !on;
+}
 function setVenueGlow(ids: string[]) {
   for (const v of venues.values()) v.hl.visible = ids.includes(v.def.id) || v === hoverVenue;
 }
@@ -1760,6 +1763,13 @@ function setHouseYellow(on: boolean) {
 /** Tilbake til vanlig modell etter historien. */
 function histReset() {
   hist.rise = -1;
+  setGroundWithout([]);
+  setTrafonEgen(true);
+  sky.group.visible = true;
+  if (hist.noDal) {
+    hist.noDal = false;
+    applyVisibility();
+  }
   if (LED_SKJERM) LED_SKJERM.visible = true;
   stopGrow();
   setEra(9999);
@@ -1788,10 +1798,21 @@ function histScene(s: HistStop) {
   controls.enabled = true;
   if (!s.nybygg) setNybygg(false);
   if (s.noHouse) exterior.building.visible = false; // før 1929 sto det ikke noe hus i Elgeseter gate
+  // ingen grop i bakken der huset (eller nybygget, glassgården og glasstårnet) ikke står ennå
+  const aarG = Number(s.year.match(/\d{4}/)?.[0] ?? 9999);
+  setGroundWithout(
+    s.noHouse || s.scene === 'bygg'
+      ? null
+      : [...(s.nybygg ? [] : ['nybygg', 'glassgarden']), ...(aarG < 2012 ? ['glasstarn'] : [])],
+  );
   // LED-skjermen over inngangen kom i 2018: skjult på stoppene med årstall før det
   const aar = Number(s.year.match(/\d{4}/)?.[0] ?? 9999);
   if (LED_SKJERM) LED_SKJERM.visible = aar >= 2018;
   setEra(aar);
+  setTrafonEgen(aar >= 1995); // Samfundet kjøpte Trafon i 1995, før det står kartets hvite kloss der
+  sky.group.visible = aar >= 1991; // lyskasterne på taket: ikke på de eldste stoppene (de svevde i lufta før huset sto)
+  hist.noDal = aar < 2009; // festivalteltet i Dødens dal kom i 2009
+  applyVisibility();
   hist.blackout = s.scene === 'krig'; // mørklagt under krigen (setLook nederst)
   const ute = () => {
     if (mode !== 'ute') setMode('ute');
@@ -1822,6 +1843,21 @@ function histScene(s: HistStop) {
       break;
     case 'gate':
       goOutStation(outStation('Elgeseter gate'));
+      break;
+    case 'trafon':
+      // 1995: kartets hvite kloss en liten stund, så vokser Samfundets Trafon opp fra bakken
+      ute();
+      flyTo(new THREE.Vector3(TRAFON.x - 22, 19, TRAFON.z - 52), new THREE.Vector3(TRAFON.x, 4, TRAFON.z));
+      {
+        const t = surroundings?.getObjectByName('trafon');
+        const k = surroundings?.getObjectByName('trafon-kart');
+        if (t && k) {
+          t.visible = true;
+          k.visible = true;
+          growIn([t], 2.2);
+          trafonBytte.timer = window.setTimeout(() => (k.visible = false), 2200);
+        }
+      }
       break;
     case 'frigjoring':
       ute();
@@ -2191,7 +2227,10 @@ function frame() {
     hist.rise = Math.min(1, hist.rise + dt / 5);
     const e = hist.rise * hist.rise * (3 - 2 * hist.rise);
     setClipY(hist.rise >= 1 ? 1e4 : -1.5 + e * (CUT_TOP + 1.5));
-    if (hist.rise >= 1) hist.rise = -1;
+    if (hist.rise >= 1) {
+      hist.rise = -1;
+      setGroundWithout(['nybygg', 'glassgarden', 'glasstarn']); // huset står: gropa inne i bygget tilbake (bakken stikker ellers opp gjennom gulvene)
+    }
   }
   if (film.active) {
     fly.active = false;

@@ -4,6 +4,8 @@
  * --dom … --traer-json), filtrert på parkenes omriss i OpenStreetMap (way 37330833 og 37332573, pluss 10 m rundt),
  * uten den lange sørlige delen av Høgskoleparken (x < −360 eller z > 480).
  * Ett tre ved (−106,9, 257,3) er tatt ut fordi omvisningens drone flyr gjennom kronen like før Trafon (tour.ts).
+ * Elleve topper som står midt i kjørebanen i kartets veinett (Høgskoleveien opp mot Gløshaugen, veien forbi Trafon
+ * og ett i Elgeseter gate) er også tatt ut: laserdataene fanger kronene som henger ut over veien, ikke stammene.
  * Prosjektets koordinater: [x, z, høyde (m), kroneradius (m)].
  * Kartverket, Nasjonal detaljert høydemodell (CC BY 4.0); © OpenStreetMap-bidragsytere (ODbL).
  */
@@ -73,7 +75,6 @@ export const PARK_TREES: [number, number, number, number][] = [
   [-165.1, 97.5, 5.5, 1.7],
   [-164.7, 274.1, 25.7, 5.0],
   [-159.9, 146.8, 21.1, 5.0],
-  [-159.4, 235.9, 13.8, 5.0],
   [-157.7, 111.9, 4.9, 3.4],
   [-156.8, 96.7, 4.3, 2.1],
   [-155.2, 387.7, 13.4, 5.0],
@@ -103,7 +104,6 @@ export const PARK_TREES: [number, number, number, number][] = [
   [-122.1, 467.1, 10.9, 5.0],
   [-121.6, 298.8, 15.9, 5.0],
   [-121.1, 177.3, 21.4, 4.2],
-  [-120.9, 230.5, 12.9, 5.0],
   [-119.7, 344.9, 11.4, 3.0],
   [-119.2, 246.9, 7.5, 2.5],
   [-117.9, 157.0, 13.1, 3.8],
@@ -128,7 +128,6 @@ export const PARK_TREES: [number, number, number, number][] = [
   [-90.0, 344.8, 16.0, 5.0],
   [-89.5, 316.9, 17.0, 5.0],
   [-88.5, 214.4, 16.3, 4.7],
-  [-86.6, 26.4, 16.9, 5.0],
   [-86.3, 85.9, 17.3, 5.0],
   [-84.9, 276.9, 13.2, 5.0],
   [-84.6, 78.9, 18.0, 5.0],
@@ -151,7 +150,6 @@ export const PARK_TREES: [number, number, number, number][] = [
   [-65.1, 97.3, 14.8, 5.0],
   [-63.4, 184.0, 16.0, 4.7],
   [-63.0, 290.2, 22.4, 5.0],
-  [-62.6, 302.9, 20.4, 5.0],
   [-62.4, 151.7, 16.0, 4.2],
   [-61.1, 172.5, 8.5, 4.2],
   [-60.1, 350.9, 6.0, 3.0],
@@ -159,7 +157,6 @@ export const PARK_TREES: [number, number, number, number][] = [
   [-59.4, 212.3, 14.8, 5.0],
   [-59.4, 469.8, 19.2, 5.0],
   [-58.3, 116.1, 17.8, 5.0],
-  [-56.3, 279.3, 21.8, 5.0],
   [-56.0, 104.7, 16.9, 5.0],
   [-54.9, 376.7, 20.2, 5.0],
   [-54.4, 419.1, 17.5, 4.7],
@@ -169,7 +166,6 @@ export const PARK_TREES: [number, number, number, number][] = [
   [-47.5, 233.5, 18.6, 5.0],
   [-47.1, 386.6, 18.4, 3.8],
   [-46.5, 154.4, 17.8, 5.0],
-  [-45.6, 256.2, 16.9, 3.0],
   [-44.9, 117.7, 17.7, 5.0],
   [-44.2, 166.4, 17.0, 4.7],
   [-44.0, 242.9, 17.7, 5.0],
@@ -179,9 +175,4 @@ export const PARK_TREES: [number, number, number, number][] = [
   [-40.4, 375.7, 14.4, 2.5],
   [-39.8, 143.5, 18.2, 3.0],
   [-39.8, 190.3, 14.9, 4.2],
-  [-37.9, 119.4, 26.9, 3.0],
-  [-37.6, 202.2, 10.4, 3.0],
-  [-36.4, 152.9, 18.2, 3.0],
-  [-30.9, 121.1, 30.0, 3.0],
-  [-27.5, 153.9, 18.1, 3.4],
 ];

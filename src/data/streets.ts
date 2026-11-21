@@ -33,7 +33,7 @@ export const STREETS: Street[] = [
   { name: 'fortau', width: 4.5, kind: 'fortau', pts: [[-52.5, 9.2], [-42.3, 7.2], [-36.7, 3.4], [-30.5, -0.8], [-1.6, -18.9], [3.8, -22.2], [9.3, -26.8], [14.9, -30.0], [20.0, -32.7], [27.6, -36.4]] },
 ];
 
-/** Avstand fra et punkt til midtlinja i nærmeste gate (for å holde trær og gatelys ute av veibanen). */
+/** Avstand fra et punkt til midtlinja i nærmeste gate (for å holde trær ute av veibanen). */
 export function distToStreet(x: number, z: number, kinds: Street['kind'][] = ['vei']) {
   let best = Infinity;
   for (const s of STREETS) {

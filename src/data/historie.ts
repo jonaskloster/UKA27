@@ -23,7 +23,7 @@ export interface HistPhoto {
   source?: string;
 }
 
-export type HistScene = 'byen' | 'sentrum' | 'bygg' | 'krig' | 'frigjoring' | 'gul' | 'sal' | 'sal-galleri' | 'gate' | 'dal' | 'byggeprosjekter' | 'nybygg' | 'revy' | 'kveld' | 'sondre-side' | 'jubileum';
+export type HistScene = 'byen' | 'sentrum' | 'bygg' | 'krig' | 'frigjoring' | 'gul' | 'sal' | 'sal-galleri' | 'gate' | 'dal' | 'byggeprosjekter' | 'nybygg' | 'revy' | 'kveld' | 'sondre-side' | 'jubileum' | 'trafon';
 
 export interface HistStop {
   id: string;
@@ -190,6 +190,21 @@ export const HISTORIE: HistStop[] = [
     scene: 'gate',
   },
   {
+    id: '1995',
+    year: '1995',
+    title: 'Samfundet kjøper Trafon',
+    text: 'Trafon i Høgskoleparken har aldri vært noen transformatorstasjon. Bygget ble reist i 1910, samtidig med Norges tekniske høgskole på Gløshaugen, og rommet bryterne som fordelte strøm til blant annet Gløshaugen og Strinda. I 1995 kjøpte Samfundet bygget fra TEV, og siden har det vært Samfundets.',
+    photos: [
+      {
+        // Levert av UKA; fotografen er ikke kjent ennå
+        file: 'trafon.jpg',
+        caption: 'Trafon i Høgskoleparken, med monogrammet «TEV» over dørene',
+        credit: 'Kilde må føres opp (bildet er levert av UKA)',
+      },
+    ],
+    scene: 'trafon',
+  },
+  {
     id: '2009',
     year: '2009',
     title: 'Dødens dal',
@@ -248,6 +263,12 @@ export const HISTORIE: HistStop[] = [
     title: 'Nybygget',
     text: 'I 2024 åpnet nybygget på den gamle Vollan-tomta bak huset, med nye lokaler som kafeen Edgar og karaokebaren Vollan.',
     photos: [
+      {
+        // Levert av UKA; kilden er ikke ført opp ennå
+        file: 'nybygg-kveld.jpg',
+        caption: 'Nybygget mot parken om kvelden, med UKA-logoen som lyser gjennom hullmuren (illustrasjon)',
+        credit: 'Kilde må føres opp (illustrasjonen er levert av UKA)',
+      },
       { file: 'vollan.jpg', syn: true, caption: 'Karaokebaren Vollan i nybygget', credit: 'Foto: UKA' },
       { file: 'edgar.jpg', syn: true, caption: 'Edgar i nybygget (illustrasjon)', credit: 'Illustrasjon: UKA' },
     ],
@@ -319,7 +340,7 @@ const MOOD_AV: Record<string, HistMood> = {
   'mai-1945': 'frigjoring',
   'uka-100': 'stille', // scenen spiller «Speed» selv (main.ts: jub), og bakgrunnen tar over etterpå
   byggeprosjekter: 'speed', '2024': 'speed', 'uka-25': 'speed', 'uka-27': 'speed',
-  '1945': 'fest', gult: 'fest', '1977': 'fest', '1991': 'fest',
+  '1945': 'fest', gult: 'fest', '1977': 'fest', '1991': 'fest', '1995': 'fest',
 };
 export const histMood = (s: HistStop): HistMood => MOOD_AV[s.id] ?? 'festival';
 export const histTrackUrl = (t: HistTrack) => `${import.meta.env.BASE_URL}historie/musikk/${t.file}`;
