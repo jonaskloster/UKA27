@@ -337,10 +337,10 @@ export const HIST_MUSIKK: HistTrack[] = [
 const MOOD_AV: Record<string, HistMood> = {
   '1910': 'revy', '1912': 'revy', '1917': 'revy', '1929': 'revy',
   '1941': 'krig',
-  'mai-1945': 'frigjoring',
+  'mai-1945': 'frigjoring', '1945': 'frigjoring', // Pomp and Circumstance går videre til den første revyen høsten 1945
   'uka-100': 'stille', // scenen spiller «Speed» selv (main.ts: jub), og bakgrunnen tar over etterpå
   byggeprosjekter: 'speed', '2024': 'speed', 'uka-25': 'speed', 'uka-27': 'speed',
-  '1945': 'fest', gult: 'fest', '1977': 'fest', '1991': 'fest', '1995': 'fest',
+  gult: 'fest', '1977': 'fest', '1991': 'fest', '1995': 'fest',
 };
 export const histMood = (s: HistStop): HistMood => MOOD_AV[s.id] ?? 'festival';
 export const histTrackUrl = (t: HistTrack) => `${import.meta.env.BASE_URL}historie/musikk/${t.file}`;
