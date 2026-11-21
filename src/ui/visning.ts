@@ -133,7 +133,7 @@ export function createVisning(opts: Opts) {
     op.dataset.state = st;
     const end = st === 'end';
     op.querySelector('.op-title')!.textContent = end ? 'Dette er UKA.' : 'Opplev UKA';
-    op.querySelector('.op-lead')!.textContent = end ? 'UKA-27 · høsten 2027. Vil du se mer?' : 'Studentersamfundets kulturfestival i Trondheim. Velg hvor du vil begynne.';
+    op.querySelector('.op-lead')!.textContent = end ? 'UKA-27 · høsten 2027. Vil du se mer?' : 'Norges største kulturfestival, drevet av over 2000 frivillige studenter. Velg hvor du vil begynne.';
     op.querySelector('.op-main-label')!.textContent = end ? 'Se filmen igjen' : 'Hva er UKA?';
     if (st !== 'watch') filmOverlay({ black: 0, text: null, lower: null });
   };
