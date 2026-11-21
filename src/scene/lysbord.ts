@@ -111,6 +111,23 @@ export function buildLysbord(rig: SalRig, roomLights: THREE.Object3D | null) {
   });
   const looks: Record<string, (t: number) => Look> = {
     normal,
+    // historien, krigsårene (ikke på pulten): salen står mørk og stille, bare et kaldt, grått gjenskinn
+    krig: () => ({
+      ...normal(),
+      hemi: 0.14,
+      hemiC: C('#56627a'),
+      room: Array(roomCount).fill(0.05),
+      roomC: Array.from({ length: roomCount }, () => C('#8c96aa')),
+      stage: 0.04,
+      stageC: C('#9aa3b6'),
+      house: 0,
+      gallery: 0.12,
+      galleryC: C('#6c778c'),
+      stageEm: 0,
+      panels: 0,
+      beams: 0,
+      env: 0.12,
+    }),
     kino: () => ({
       ...normal(),
       hemi: 0.1,
@@ -400,12 +417,13 @@ export function buildLysbord(rig: SalRig, roomLights: THREE.Object3D | null) {
       });
     },
     setPreset(id: string) {
-      const p = PRESETS.find((x) => x.id === id);
-      if (!p) return;
+      // `krig` er ikke på pulten: historien setter det, og salen er mørk med en gang man kommer inn
+      const fade = id === 'krig' ? 0.01 : PRESETS.find((x) => x.id === id)?.fade;
+      if (fade === undefined) return;
       from = last;
       preset = id;
       fadeT = 0;
-      fadeD = p.fade;
+      fadeD = fade;
       if (id === 'disco' && !discoOn) discoOn = true; // kula kommer ned av seg selv
     },
     setMaster(v: number) {

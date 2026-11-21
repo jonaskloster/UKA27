@@ -1780,6 +1780,7 @@ function histReset() {
   if (hist.blackout) {
     hist.blackout = false;
     applyLook();
+    if (lysbord.preset === 'krig') lysbord.reset(); // salslyset tilbake etter krigsårene
   }
   setHouseYellow(false);
   setVenueGlow([]);
@@ -1816,6 +1817,7 @@ function histScene(s: HistStop) {
   hist.noDal = aar < 2009; // festivalteltet i Dødens dal kom i 2009
   applyVisibility();
   hist.blackout = s.scene === 'krig'; // mørklagt under krigen (setLook nederst)
+  if (hist.blackout) lysbord.setPreset('krig'); // Storsalen står mørk og trist under krigen
   const ute = () => {
     if (mode !== 'ute') setMode('ute');
     setPlace('samfundet');
