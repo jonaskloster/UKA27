@@ -240,8 +240,15 @@ export const HISTORIE: HistStop[] = [
     id: 'uka-100',
     year: '2017',
     title: 'UKA 100 år',
-    text: 'Hundre år etter Baccarat og den første UKA var det tid for jubileum. UKA-17 feiret hundreårsdagen med revy i Storsalen, konserter i Dødens dal og byggeprosjektet Selskapssiden. Skru opp lyden!',
-    photos: [],
+    text: 'Hundre år etter Baccarat og den første UKA var det tid for jubileum. UKA-17 feiret hundreårsdagen med revyen «Ta-De-Du!» i Storsalen, konserter i Dødens dal og byggeprosjektet Selskapssiden. Martin Garrix spilte i Dødens dal, og konserten ble utsolgt på fire minutter. Skru opp lyden!',
+    photos: [
+      {
+        // Levert av UKA; fotografen er ikke kjent ennå
+        file: 'ta-de-du-2017.jpg',
+        caption: 'Fullt foran Samfundet under UKA-17, med revyen «Ta-De-Du!» i lys over inngangen',
+        credit: 'Kilde må føres opp (bildet er levert av UKA)',
+      },
+    ],
     scene: 'jubileum',
     nybygg: false,
   },

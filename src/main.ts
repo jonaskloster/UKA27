@@ -291,7 +291,7 @@ const CUT_TOP = bldBox.isEmpty() ? 25 : bldBox.max.y + 0.5;
 const CUT_BOTTOM = Math.min(...building.floors.map((f) => Math.min(f.elevation, f.nbElevation ?? Infinity))) + 0.4;
 let cutHeight: number | null = null; // null = lukket
 /** Historien til UKA: nybygget skjult (før 2024), og huset som vokser opp (0–1, −1 = av). Se histScene. */
-const hist = { noNybygg: false, rise: -1, blackout: false, noSky: false, noDal: false };
+const hist = { noNybygg: false, rise: -1, blackout: false, noDal: false };
 function clip(root: THREE.Object3D) {
   root.traverse((o) => {
     const cd = (o as THREE.Mesh).customDepthMaterial;
@@ -1199,7 +1199,7 @@ function applyLook() {
   hemi.groundColor.set(night ? 0x1a140f : 0x6d6150);
   fill.intensity = night ? 0.08 : 0.45;
   nightLights.visible = night && mode === 'ute' && !hist.blackout;
-  sky.setOn(night && mode === 'ute' && !hist.blackout && !hist.noSky);
+  sky.setOn(night && mode === 'ute' && !hist.blackout);
   // kveldslysene står ved Samfundet: slått av i Dødens dal (samme antall lys, ingen nye shadere)
   nightLights.traverse((o) => {
     const l = o as THREE.Light;
@@ -1862,7 +1862,6 @@ function histReset() {
   setEra(9999);
   hoistFlag(false);
   stopJub();
-  hist.noSky = false;
   if (hist.blackout) {
     hist.blackout = false;
     applyLook();
@@ -2011,15 +2010,12 @@ function histScene(s: HistStop) {
       if (mode !== 'ute') setMode('ute');
       setPlace('dodensdal');
       setConcert(true, false);
-      dal.concert.setTitle('100 ÅR'); // skjermene i teltet: UKA-logoen med «100 ÅR» under
       flyTo(new THREE.Vector3(samfTop.x - 120, 38, samfTop.z - 150), new THREE.Vector3(samfTop.x, 42, samfTop.z));
       startJub();
       break;
   }
   setLook(night);
   if (s.scene === 'krig') sky.setOn(false, true); // mørkt hus, ingen skybeams (snu dem av med en gang)
-  hist.noSky = s.scene === 'jubileum'; // fyrverkeriet tar over himmelen (og dronen flyr over taket)
-  if (hist.noSky) sky.setOn(false, true);
   resize(); // kameraet sentreres ved siden av kortet
 }
 
