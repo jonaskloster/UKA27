@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { placeTrafon } from './trafon';
+import { placeCirkus, splitRoadsUnderCirkus } from './cirkus';
 
 /*
  * Bygg i kartet over omgivelsene (public/kontekst/omgivelser*.glb) som hører til Samfundet og har egne
@@ -62,10 +63,13 @@ function removeFromMap(root: THREE.Object3D) {
 }
 
 /**
- * Setter inn Samfundets egne bygg i kartet (Trafon), i stedet for kartets hvite klosser. `heightAt` gir
- * kartets bakkehøyde i verden. Kalles når kartet er lastet og lagt i scenen.
+ * Setter inn Samfundets egne bygg i kartet (Trafon), i stedet for kartets hvite klosser, og Cirkus i Prinsens
+ * gate (skjult, for historien; tomta er tom i kartet). `heightAt` gir kartets bakkehøyde i verden. Kalles når
+ * kartet er lastet og lagt i scenen.
  */
 export function addSamfundetsBygg(root: THREE.Object3D, heightAt: (x: number, z: number) => number | null) {
   removeFromMap(root);
   root.add(placeTrafon(heightAt));
+  root.add(placeCirkus(heightAt));
+  splitRoadsUnderCirkus(root);
 }

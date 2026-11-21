@@ -14,6 +14,7 @@ const tmpLocal = new THREE.Vector3();
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Aftermovie } from './scene/aftermovie';
 import { Fireworks } from './scene/fireworks';
+import { createFyrverkeriLyd } from './scene/fyrverkeriLyd';
 import { buildStorsalKonsert } from './scene/storsalKonsert';
 import { buildRevyer, REVYER } from './scene/revy';
 import { buildMimre, MIMRE, MIMRE_VIEWS } from './scene/mimre';
@@ -1107,11 +1108,58 @@ function setOpacity(obj: THREE.Object3D, opacity: number) {
 }
 
 // --- Kamera: myke overganger mellom mål ------------------------------------
-const fly = { pos: new THREE.Vector3(), target: new THREE.Vector3(), active: false };
+const fly = {
+  pos: new THREE.Vector3(),
+  target: new THREE.Vector3(),
+  active: false,
+  /** Lang flytur i en bue (flyArc): fra-punktene, tiden (s), varigheten og hvor mye den zoomer ut på midten (log-avstand). */
+  arc: null as null | { pos0: THREE.Vector3; target0: THREE.Vector3; t: number; dur: number; lift: number },
+};
 function flyTo(pos: THREE.Vector3, target: THREE.Vector3) {
   fly.pos.copy(pos);
   fly.target.copy(target);
+  fly.arc = null;
   fly.active = true;
+}
+/**
+ * Flytur mellom steder langt fra hverandre (historien): blikkpunktet glir over med myk start og stopp,
+ * avstanden til det endres jevnt (logaritmisk, så nær- og fjernbildet tar like lang tid), og kameraet
+ * trekker seg ut på midten, mer jo lenger turen er.
+ */
+function flyArc(pos: THREE.Vector3, target: THREE.Vector3) {
+  const travel = controls.target.distanceTo(target);
+  if (travel < 30) return flyTo(pos, target);
+  flyTo(pos, target);
+  const d0 = camera.position.distanceTo(controls.target);
+  const d1 = pos.distanceTo(target);
+  // på midten minst like langt ute som det fjerneste av de to bildene, og som 90 % av strekningen
+  const peak = Math.max(d0, d1, 0.9 * travel);
+  fly.arc = {
+    pos0: camera.position.clone(),
+    target0: controls.target.clone(),
+    t: 0,
+    dur: 3 + 2 * Math.min(1, travel / 1000),
+    lift: Math.max(0, Math.log(peak) - (Math.log(d0) + Math.log(d1)) / 2),
+  };
+}
+const arcTmp = { a: new THREE.Vector3(), b: new THREE.Vector3() };
+function flyArcFrame(dt: number) {
+  const a = fly.arc!;
+  a.t = Math.min(a.dur, a.t + dt);
+  const u = a.t / a.dur;
+  const e = u * u * u * (u * (u * 6 - 15) + 10); // myk start og stopp
+  controls.target.lerpVectors(a.target0, fly.target, e);
+  const o0 = arcTmp.a.subVectors(a.pos0, a.target0);
+  const o1 = arcTmp.b.subVectors(fly.pos, fly.target);
+  const d0 = o0.length();
+  const d1 = o1.length();
+  const dist = Math.exp(Math.log(d0) + (Math.log(d1) - Math.log(d0)) * e + a.lift * Math.sin(Math.PI * e));
+  o0.normalize().lerp(o1.normalize(), e).normalize();
+  camera.position.copy(controls.target).addScaledVector(o0, dist);
+  if (u >= 1) {
+    fly.arc = null;
+    fly.active = false;
+  }
 }
 controls.addEventListener('start', () => (fly.active = false));
 
@@ -1526,6 +1574,7 @@ const fw = new Fireworks();
 scene.add(fw.group);
 const jub = new Aftermovie();
 const JUB_URL = `${import.meta.env.BASE_URL}historie/musikk/uka100.m4a`;
+const fyrLyd = createFyrverkeriLyd(); // smellene i bakgrunnen mens rakettene går, ut når kameraet går inn i teltet
 const jubState = { on: false, touring: false, toured: false, beat: 0, drops: new Set<number>(), last: 0, t0: 0 };
 const samfTop = exterior.rotundaTop?.clone() ?? new THREE.Vector3(0, 20, 20);
 /** Utskytingssteder: rundt Samfundet og på sletta rundt teltet i Dødens dal. */
@@ -1565,6 +1614,7 @@ function startJub() {
   jubState.t0 = performance.now();
   jub.fadeIn = 0;
   jub.video.currentTime = 0;
+  fyrLyd.forbered();
   // spilles med en gang (mens vi fortsatt er i tastetrykket/klikket); flyturen starter når skanningen er klar
   void jub.play().catch(() => {});
 }
@@ -1590,12 +1640,14 @@ function beginJubTour() {
   tour.start(drop - start, camera, true);
   jub.video.currentTime = start;
   if (jub.video.paused) void jub.play().catch(() => {});
+  fyrLyd.start(JUB_FADE); // fyrverkeriet starter med låta
 }
 function stopJub() {
   dal.concert.setTitle(null);
   if (jubState.touring) tour.stop(camera);
   jubState.touring = false;
   controls.enabled = !cineOn;
+  fyrLyd.stopp();
   if (!jubState.on && jub.video.paused) return;
   jubState.on = false;
   jub.pause();
@@ -1616,6 +1668,7 @@ function jubFrame(_dt: number) {
       // inn gjennom porten på droppet: pyro og CO2, og cinematic tar over inne i teltet
       tour.stop(camera);
       jubState.touring = false;
+      fyrLyd.tonUt(2.5); // inne i teltet: bare låta og publikum
       dal.concert.fire('pyro');
       dal.concert.fire('co2');
       setCinematic(true);
@@ -1692,6 +1745,25 @@ function setTrafonEgen(on: boolean) {
   if (!t || !k) return;
   t.visible = on;
   k.visible = !on;
+}
+/** Hovedbygningen på Gløshaugen (63,4194° N, 10,4022° Ø), midt i bildet på første stopp i historien. */
+const GLOSHAUGEN = new THREE.Vector3(-194, 30, 457);
+/** Cirkus i Prinsens gate (cirkus.ts): Samfundets første hus, står i historien til det ble revet i 1951. */
+function setCirkus(on: boolean) {
+  const c = surroundings?.getObjectByName('cirkus');
+  if (c) c.visible = on;
+  // gangveien over plassen der Cirkus sto (kartet er fra i dag) vises bare når bygget ikke står der
+  surroundings?.traverse((o) => {
+    if (o.name === 'cirkus-veier') o.visible = !on;
+  });
+}
+/** Kameraet mot Cirkus: posisjon og blikkpunkt i byggets lokale koordinater (inngangen mot −z). */
+function flyToCirkus(pos: [number, number, number], target: [number, number, number]) {
+  const c = surroundings?.getObjectByName('cirkus');
+  if (!c) return false;
+  c.updateMatrixWorld(true);
+  flyArc(c.localToWorld(new THREE.Vector3(...pos)), c.localToWorld(new THREE.Vector3(...target)));
+  return true;
 }
 function setVenueGlow(ids: string[]) {
   for (const v of venues.values()) v.hl.visible = ids.includes(v.def.id) || v === hoverVenue;
@@ -1777,6 +1849,7 @@ function histReset() {
   hist.rise = -1;
   setGroundWithout([]);
   setTrafonEgen(true);
+  setCirkus(false);
   setSesamSigns(true);
   sky.group.visible = true;
   sal.rig.teknikk.visible = true;
@@ -1826,6 +1899,7 @@ function histScene(s: HistStop) {
   setEra(aar);
   setSesamSigns(aar >= 1991); // Sesam-skiltene kom med Sesam i 1991
   setTrafonEgen(aar >= 1995); // Samfundet kjøpte Trafon i 1995, før det står kartets hvite kloss der
+  setCirkus(aar < 1951); // Cirkus i Prinsens gate ble revet i januar 1951
   sal.rig.teknikk.visible = aar >= 1977; // Storsalen: ingen høyttalere, trosser, åttekant eller infoskjermer før 1977
   sky.group.visible = aar >= 1991; // lyskasterne på taket: ikke på de eldste stoppene (de svevde i lufta før huset sto)
   hist.noDal = aar < 2009; // festivalteltet i Dødens dal kom i 2009
@@ -1839,12 +1913,19 @@ function histScene(s: HistStop) {
   const night = s.scene === 'krig' || s.scene === 'kveld' || s.scene === 'dal' || s.scene === 'jubileum';
   switch (s.scene) {
     case 'byen':
+      // 1910: høyt over byen, med Gløshaugen (hovedbygningen til NTH) midt i bildet
       ute();
-      flyTo(new THREE.Vector3(-420, 330, -380), new THREE.Vector3(0, 10, 80));
+      flyArc(new THREE.Vector3(GLOSHAUGEN.x + 330, 520, GLOSHAUGEN.z - 230), GLOSHAUGEN);
+      break;
+    case 'cirkus':
+      // 1912: Cirkus i Prinsens gate, fra lufta over krysset foran inngangen
+      ute();
+      if (!flyToCirkus([-22, 42, -72], [0, 3, 0])) flyTo(new THREE.Vector3(-170, 150, -170), new THREE.Vector3(260, 0, 40));
       break;
     case 'sentrum':
+      // Cirkus i Prinsens gate høyere oppe, med byen rundt
       ute();
-      flyTo(new THREE.Vector3(-170, 150, -170), new THREE.Vector3(260, 0, 40));
+      if (!flyToCirkus([-50, 85, -135], [0, 3, 0])) flyTo(new THREE.Vector3(-170, 150, -170), new THREE.Vector3(260, 0, 40));
       break;
     case 'bygg':
       ute();
@@ -2117,7 +2198,8 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const k = 1 - Math.exp(-dt * 4);
 
-  if (fly.active) {
+  if (fly.active && fly.arc) flyArcFrame(dt);
+  else if (fly.active) {
     camera.position.lerp(fly.pos, k);
     controls.target.lerp(fly.target, k);
     if (camera.position.distanceTo(fly.pos) < 0.02 && controls.target.distanceTo(fly.target) < 0.02) fly.active = false;

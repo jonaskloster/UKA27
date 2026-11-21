@@ -23,7 +23,7 @@ export interface HistPhoto {
   source?: string;
 }
 
-export type HistScene = 'byen' | 'sentrum' | 'bygg' | 'krig' | 'frigjoring' | 'gul' | 'sal' | 'sal-galleri' | 'gate' | 'dal' | 'byggeprosjekter' | 'nybygg' | 'revy' | 'kveld' | 'sondre-side' | 'jubileum' | 'trafon';
+export type HistScene = 'byen' | 'sentrum' | 'cirkus' | 'bygg' | 'krig' | 'frigjoring' | 'gul' | 'sal' | 'sal-galleri' | 'gate' | 'dal' | 'byggeprosjekter' | 'nybygg' | 'revy' | 'kveld' | 'sondre-side' | 'jubileum' | 'trafon';
 
 export interface HistStop {
   id: string;
@@ -74,7 +74,7 @@ export const HISTORIE: HistStop[] = [
       { file: 'cirkus-ute.jpg', caption: 'Cirkus i Prinsens gate, 1922', ...NTNU(HR, '342401') },
       { file: 'cirkus-inne.jpg', caption: 'Cirkus innvendig, før Samfundet tok over', ...NTNU('Erik Olsen', '943') },
     ],
-    scene: 'sentrum',
+    scene: 'cirkus',
     noHouse: true,
   },
   {
