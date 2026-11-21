@@ -2314,7 +2314,7 @@ function frame() {
 // Feilsøking i dev: window.__samf
 if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, mimre, setMimre, playMimre, walk, startWalk, stopWalk, lysbord, hand, setHand, tyven, startTyv, stopTyv, setCinematic, dalCine, salCine, tour, startTour, stopTour, fw, jub, jubState } });
 
-// ny visning fra adressen (?visning=start eller ?visning=partner); uten parameter vises dagens meny
+// visningen fra adressen: Opplev UKA uten parameter, ellers ?visning=backstage (utviklermenyen), start eller partner
 {
   const v = visning.fromUrl();
   if (v !== 'backstage') visning.set(v);

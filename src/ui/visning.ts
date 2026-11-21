@@ -14,8 +14,9 @@ import type { HistStop } from '../data/historie';
  *  - Opplev UKA: for alle. «Hva er UKA?» (en kort film i modellen, se scene/hvaErUka.ts), «Ta meg til
  *    Dødens dal» (omvisningen) og etter hvert Opplev Samfundet og Historien til UKA.
  *
- * Adressen følger visningen (?visning=start, ?visning=opplev eller ?visning=partner), så riktig inngang kan deles som lenke.
- * Uten parameter vises dagens meny som før.
+ * Opplev UKA er det man ser når siden åpnes (uten parameter). Nederst i menyen går en knapp til
+ * utviklermenyen (Backstage). Adressen følger visningen (?visning=backstage, ?visning=start eller
+ * ?visning=partner), så riktig inngang kan deles som lenke.
  */
 
 export type Visning = 'start' | 'opplev' | 'partner' | 'backstage';
@@ -106,7 +107,7 @@ export function createVisning(opts: Opts) {
         <button data-op="dal"><b>Ta meg til Dødens dal</b><small>Dronetur rett inn i konserten</small></button>
         <button data-op="historie"><b>Historien til UKA</b><small>Fra et gammelt sirkus i 1912 til i dag</small></button>
       </div>
-      <button class="op-back" data-op="back">← Til startsiden</button>
+      <button class="op-back" data-op="dev">Utviklermeny →</button>
     </section>
     <button class="op-exit" data-op="home">✕ Avslutt</button>`;
   document.body.appendChild(op);
@@ -159,7 +160,7 @@ export function createVisning(opts: Opts) {
     (b) =>
       (b.onclick = () => {
         const a = b.dataset.op!;
-        if (a === 'back') set('start');
+        if (a === 'dev') set('backstage');
         else if (a === 'home') {
           setOp('menu');
           opts.onOpplevHome();
@@ -286,7 +287,7 @@ export function createVisning(opts: Opts) {
         else return;
       } else if (current === 'opplev') {
         if (e.key !== 'Escape' || document.fullscreenElement) return;
-        if (opState === 'menu') set('start');
+        if (opState === 'menu') return; // Opplev UKA er startsiden: Esc gjør ingenting her
         else {
           setOp('menu');
           opts.onOpplevHome();
@@ -320,7 +321,7 @@ export function createVisning(opts: Opts) {
     }
     if (v === 'partner' && was !== 'partner') go(0);
     const url = new URL(location.href);
-    if (v === 'backstage') url.searchParams.delete('visning');
+    if (v === 'opplev') url.searchParams.delete('visning');
     else url.searchParams.set('visning', v);
     history.replaceState(null, '', url);
     for (const f of listeners) f(v);
@@ -331,10 +332,10 @@ export function createVisning(opts: Opts) {
     get current() {
       return current;
     },
-    /** Visningen i adressen når siden åpnes (?visning=start eller ?visning=partner). */
+    /** Visningen i adressen når siden åpnes: Opplev UKA uten parameter, ellers ?visning=backstage, start eller partner. */
     fromUrl(): Visning {
       const v = new URLSearchParams(location.search).get('visning');
-      return v === 'start' || v === 'opplev' || v === 'partner' ? v : 'backstage';
+      return v === 'start' || v === 'partner' || v === 'backstage' ? v : 'opplev';
     },
     onChange(f: (v: Visning) => void) {
       listeners.push(f);
