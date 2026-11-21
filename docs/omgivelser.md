@@ -1,6 +1,6 @@
 # Omgivelser: byen rundt Samfundet og Dødens dal
 
-`public/kontekst/omgivelser.glb` (12,3 MB) inneholder byen rundt Samfundet og Dødens dal i **prosjektets
+`public/kontekst/omgivelser.glb` (12,6 MB) inneholder byen rundt Samfundet og Dødens dal i **prosjektets
 koordinater**, i lys, stilisert stil: hvite bygg, terreng med en malt tekstur (samme grunnfarge som
 prosjektets eget terreng, grønne parker og skog, svak skygge i hjørner), et veinett fra OpenStreetMap,
 en blank vannflate i Nidelva, og Nidarosdomen, Elgeseter bru, Gamle Bybro og Høgskolebrua. Lages av
@@ -14,6 +14,7 @@ en blank vannflate i Nidelva, og Nidarosdomen, Elgeseter bru, Gamle Bybro og Hø
 | `omgivelser_veier` | Gater, gang-/sykkelveier og fotgjengeroverganger (hvite striper), glattet og draperet 8–27 cm over terrenget, med runde kryss, delt opp hver 3. m på tvers så de følger bakken (`tools/veier.py`, `src/scene/kartVeier.ts`) | 245 000 |
 | `omgivelser_vann` | Flat vannflate på kote 0,3 i Nidelva, materialet `vann` (dyp blågrønn, blank) | 2 |
 | `omgivelser_bygg` | Bygg fra bymodellen fra 2014, hvite | 106 000 |
+| `omgivelser_bygg_midtby` | Midtbyen nord for Elgeseter bru, fra bymodellens ravnkloa-fil, hvite (`tools/legg_til_midtby.py`) | 24 700 |
 | `omgivelser_nidarosdomen` | Nidarosdomen fra 161 OSM-deler, med lyse steinvegger og grønne kobbertak | 3 800 |
 | `omgivelser_bruer` | Gamle Bybro (detaljert modell fra NTNU), Elgeseter bru og Høgskolebrua (fra OSM) | 27 100 |
 
@@ -29,7 +30,7 @@ Trærne i Elgeseterparken og Høgskoleparken (ca. 180) legges til av `src/scene/
 enklere versjon (5,3 MB, farger per terrengpunkt i stedet for tekstur) lages uten `--realistisk`.
 
 Alle unntatt terrenget mangler normaler, så three.js tegner dem med flat skyggelegging (skarpe kanter).
-Utsnittet er x −560…780 og z −400…1080 (ca. 1,3 × 1,5 km). Seks tegnekall til sammen.
+Utsnittet er x −560…780 og z −400…1080 (ca. 1,3 × 1,5 km). Sju tegnekall til sammen.
 
 Fila er komprimert med `KHR_mesh_quantization`, som GLTFLoader leser uten ekstra dekoder: posisjoner som
 int16 (ca. 2 cm oppløsning), normaler som int8 og indekser som uint16. Terrenget og byggene er derfor
@@ -144,6 +145,11 @@ Lisensene krever kildeangivelse i appen, for eksempel i en infoboks:
 
 ## Forbehold
 
+- **Midtbyen** finnes ikke i `Trondheim_buildings_inner.fbx`; den ligger i `Trondheim_buildings_ravnkloa.fbx` fra
+  samme sted. `tools/legg_til_midtby.py` legger den inn etterpå som `omgivelser_bygg_midtby` og endrer ikke resten
+  av fila. Bygg som overlapper noe som allerede står i kartet (bygg, OSM-domen, bruene), hoppes over, så domen og
+  kanten mot inner-fila ikke blir doble. Bunnen senkes 1 m under kartets eget terreng. Nordre Midtbyen (Torvet og
+  nordover, x > 780) ligger utenfor utsnittet.
 - Byggene er fra **2014**. Det som er bygget eller revet senere, er ikke med.
 - Samfundets egen versjon i bymodellen er fjernet: alt innenfor fotavtrykkene i `building.json` + 4 m.
 - **Nybygget-tomta:** Laserdataene fra 2022 viser en 5–7 m dyp byggegrop der. Derfor brukes prosjektets
@@ -185,6 +191,12 @@ curl -o natur.json --data-urlencode 'data=[out:json][timeout:170];(way["leisure"
 
 ```bash
 python3 tools/bygg_omgivelser.py Trondheim_buildings_inner.fbx dtm.tif public/kontekst/omgivelser.glb --monumenter Trondheim_monuments.fbx --osm landemerker.json --natur natur.json
+```
+
+Legg så til Midtbyen (`Trondheim_buildings_ravnkloa.fbx`, 12 MB, fra samme NTNU-mappe som bymodellen):
+
+```bash
+python3 tools/legg_til_midtby.py Trondheim_buildings_ravnkloa.fbx public/kontekst/omgivelser.glb
 ```
 
 Skriptet leser `src/data/building.json` (hva som skal fjernes) og `ALONG`-tabellen i `src/scene/terrain.ts`
