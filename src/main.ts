@@ -6,6 +6,7 @@ import { buildStorsalen, SAL } from './scene/storsalen';
 import { RUNDHALL } from './scene/rundhallen';
 import { GANG, gangFloorLocal, gangToLocal, gangToWorld, localToGang } from './scene/gangen';
 import { VENUES, KIND_COLOR, KIND_LABEL, KIND_SINGLE, type VenueDef } from './data/venues';
+import { SYNLIGHET } from './data/synlighet';
 import { roomElevation, type Point2, type VisibilitySpot } from './data/types';
 import { buildExterior, buildSlabs } from './scene/exterior';
 import { buildDodensDal, dalToWorld, worldToDal, SITE } from './scene/dodensDal';
@@ -13,6 +14,7 @@ const tmpLocal = new THREE.Vector3();
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildStreets } from './scene/streets';
 import { Aftermovie } from './scene/aftermovie';
+import { Fireworks } from './scene/fireworks';
 import { buildStorsalKonsert } from './scene/storsalKonsert';
 import { buildRevyer, REVYER } from './scene/revy';
 import { buildMimre, MIMRE, MIMRE_VIEWS } from './scene/mimre';
@@ -34,6 +36,10 @@ import { addSamfundetsBygg } from './scene/samfundetsBygg';
 import { TRAFON } from './scene/trafon';
 import { configureRenderer, makeEnvironments, outdoorLights } from './scene/look';
 import { createUI, type Mode } from './ui/panel';
+import { createFeedback } from './ui/feedback';
+import { createVisning, type PresStep } from './ui/visning';
+import { createHvaErUka } from './scene/hvaErUka';
+import type { HistStop } from './data/historie';
 import './style.css';
 
 // --- Grunnoppsett ---------------------------------------------------------
@@ -296,6 +302,8 @@ function setClipY(y: number) {
 const CUT_TOP = bldBox.isEmpty() ? 25 : bldBox.max.y + 0.5;
 const CUT_BOTTOM = Math.min(...building.floors.map((f) => Math.min(f.elevation, f.nbElevation ?? Infinity))) + 0.4;
 let cutHeight: number | null = null; // null = lukket
+/** Historien til UKA: nybygget skjult (før 2024), og huset som vokser opp (0–1, −1 = av). Se histScene. */
+const hist = { noNybygg: false, rise: -1, blackout: false, noSky: false };
 function clip(root: THREE.Object3D) {
   root.traverse((o) => {
     const cd = (o as THREE.Mesh).customDepthMaterial;
@@ -558,6 +566,7 @@ function setPlace(p: Place) {
   ui.setConcert(p === 'dodensdal', concertOn);
   ui.setPlace(p);
   ui.setDalView(null);
+  ui.showSyn(null); // et åpent synlighetskort hører til stedet vi forlater
   setHoverVenue(null);
   applyVisibility();
   applyLook();
@@ -600,6 +609,7 @@ renderer.domElement.addEventListener('pointerdown', () => {
 function concertView(i: number) {
   setCinematic(false);
   ui.setDalView(i);
+  ui.showSyn(null);
   const [x, y, z, tx, ty, tz] = CONCERT_VIEWS[i].v;
   flyTo(dalToWorld(x, y, z), dalToWorld(tx, ty, tz));
 }
@@ -896,9 +906,44 @@ function focusVenue(id: string | null) {
     spots: v.spots,
     capacity: v.def.capacity,
     away: !!v.def.site,
+    syn: SYNLIGHET.filter((d) => d.venue === v.def.id),
   });
   const view = venueView(v);
   flyTo(view.pos, view.target);
+}
+
+/**
+ * Viser et synlighetssted: lokalet det ligger i (røntgen, som når lokalet velges i lista) eller kameravinkelen
+ * i Dødens dal, og kortet med bilde og tekst. Steder som ikke er merket i modellen ennå, viser bare kortet.
+ */
+function focusSyn(id: string | null) {
+  const d = id ? SYNLIGHET.find((x) => x.id === id) ?? null : null;
+  if (!d) {
+    if (focus) focusVenue(null);
+    ui.showSyn(null);
+    return;
+  }
+  if (tourOn) stopTour();
+  if (d.dalView) {
+    dropFocus();
+    if (cutHeight !== null) setCut(null);
+    if (mode !== 'ute') setMode('ute');
+    setPlace('dodensdal');
+    setCinematic(false);
+    ui.setDalView(null);
+    const [x, y, z, tx, ty, tz] = d.dalView;
+    flyTo(dalToWorld(x, y, z), dalToWorld(tx, ty, tz));
+    ui.showSyn(d, { placed: true });
+    return;
+  }
+  const v = d.venue ? venues.get(d.venue) : undefined;
+  if (v) {
+    focusVenue(v.def.id);
+    ui.showSyn(d, { venueName: v.def.name, placed: true });
+    return;
+  }
+  dropFocus();
+  ui.showSyn(d, { placed: false });
 }
 
 /** Bytter sted fra panelet: Dødens dal vises utenfra (uten røntgen), Samfundet fra oversikten. */
@@ -1024,7 +1069,7 @@ function applyVisibility() {
             : ute && focus
             ? focus.def.show.includes(name)
             : // Minglehallen synes gjennom glasset utenfra; de andre bare når bygget snittes
-              (name === 'nybygg-plan1' && ute) || (full && !name.startsWith('bakrom'));
+              (name === 'nybygg-plan1' && ute && !hist.noNybygg) || (full && !name.startsWith('bakrom'));
   for (const l of interiorLights) l.visible = inside;
   if (inside) setSalLevel(lookingUnder());
   else salUnder = null;
@@ -1136,8 +1181,8 @@ function applyLook() {
   hemi.color.set(night ? 0x5a6f9a : 0xeef4fa);
   hemi.groundColor.set(night ? 0x1a140f : 0x6d6150);
   fill.intensity = night ? 0.08 : 0.45;
-  nightLights.visible = night && mode === 'ute';
-  sky.setOn(night && mode === 'ute');
+  nightLights.visible = night && mode === 'ute' && !hist.blackout;
+  sky.setOn(night && mode === 'ute' && !hist.blackout && !hist.noSky);
   // gatelysene og lyskasterne står ved Samfundet: slått av i Dødens dal (samme antall lys, ingen nye shadere)
   nightLights.traverse((o) => {
     const l = o as THREE.Light;
@@ -1163,6 +1208,14 @@ function applyLook() {
       if (g) (m as THREE.MeshStandardMaterial).emissiveIntensity = night && !inside ? g.night : g.day;
     }
   });
+  // historien, krigsårene: mørklagt hus, alle vinduer og lamper i bygget slukket
+  if (hist.blackout)
+    exterior.building.traverse((o) => {
+      if (o.userData?.glow && (o as THREE.Light).isLight) (o as THREE.Light).intensity = 0;
+      const mm = (o as THREE.Mesh).material;
+      if (!mm) return;
+      for (const m of Array.isArray(mm) ? mm : [mm]) if (m.userData?.glow) (m as THREE.MeshStandardMaterial).emissiveIntensity = 0;
+    });
 }
 
 function setLook(n: boolean) {
@@ -1280,6 +1333,8 @@ const ui = createUI({
     cine.step(dir, cineFor().d?.beat ?? 0);
   },
   onVenue: focusVenue,
+  onSyn: focusSyn,
+  onNyVisning: () => visning.set('start'),
   onVenueHover: setHoverVenue,
   onVenueEnter() {
     const st = focus?.def.station;
@@ -1389,6 +1444,480 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
   }
 });
 
+// --- Ny visning: startsiden og Partner-presentasjonen (ui/visning.ts) -----------
+// Dagens meny er Backstage. Presentasjonen viser hvert synlighetssted i modellen (lokalet i røntgen eller
+// kameravinkelen i Dødens dal); steder som ikke er merket ennå, og åpningen, viser huset fra oversikten.
+function presentStep(s: PresStep) {
+  if (tourOn) stopTour();
+  if (s.kind === 'syn' && (s.syn.dalView || (s.syn.venue && venues.has(s.syn.venue)))) focusSyn(s.syn.id);
+  else {
+    ui.showSyn(null);
+    goOutStation(0);
+  }
+  resize(); // kortet kan ha endret høyde (mobil)
+}
+// Opplev UKA: filmen «Hva er UKA?» (scene/hvaErUka.ts). Stedene byttes mens bildet er svart; kameraet styres
+// av filmen hver frame (se frame()), og når den er ferdig tar cinematic over konserten bak sluttkortet.
+const film = createHvaErUka({
+  toWorld: (f, p, out) => (f === 'world' ? out.set(p[0], p[1], p[2]) : f === 'sal' ? sal.group.localToWorld(out.set(p[0], p[1], p[2])) : dalToWorld(p[0], p[1], p[2], out)),
+  enter(id) {
+    if (id === 'samfundet') {
+      dropFocus(); // resten er stoppet før filmen starter (stopScenes ville stoppet filmen også)
+      if (mode !== 'ute') setMode('ute');
+      setPlace('samfundet');
+      setLook(true);
+    } else if (id === 'storsalen') {
+      if (mode !== 'storsalen') setMode('storsalen');
+      void startSalConcert();
+    } else if (id === 'rundhallen') {
+      stopSalConcert();
+      if (mode !== 'storsalen') setMode('storsalen');
+      setSalLevel(true);
+    } else if (id === 'dodensdal') {
+      if (mode !== 'ute') setMode('ute');
+      setPlace('dodensdal');
+      void startMovie(); // konserten med aftermovien (og lyden) i teltet
+    }
+    fly.active = false;
+  },
+});
+/** Stopper alt som går: filmen, omvisningen, cinematic, konsertene og lokalet som vises. */
+function stopScenes() {
+  film.stop();
+  stopTour();
+  setCinematic(false);
+  stopSalConcert();
+  setConcert(false);
+  stopMovie();
+  dropFocus();
+  ui.showSyn(null);
+}
+/** Opplev UKA-menyen: Samfundet om kvelden, og kameraet sirkler sakte rundt. */
+function opplevHome() {
+  stopScenes();
+  histReset();
+  if (mode !== 'ute') setMode('ute');
+  setPlace('samfundet');
+  setLook(true);
+  controls.enabled = true;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.45;
+  const v = exteriorView();
+  flyTo(v.pos, v.target);
+  resize();
+}
+// --- Historien til UKA (ui/historie.ts, data/historie.ts) ------------------------
+// Hvert stopp viser noe i modellen: byen fra luften, huset som vokser opp nedenfra (1929), krigsmørke,
+// Storsalen, gata, Dødens dal, byggeprosjektene som lyser gjennom bygget, og nybygget som først kommer i 2024.
+const LED_SKJERM = exterior.group.getObjectByName('led-skjerm');
+// Sørsiden gjennom tidene: den opprinnelige fasaden med buevinduer, og fra 2012 utbyggingen med Lyche-buene,
+// glassinngangen «Søndre side» (glasstårnet) og Luka, for universell utforming.
+const FLOY = exterior.building.getObjectByName('floy');
+const FLOY_FOR_2012 = exterior.building.getObjectByName('floy-for-2012');
+const LYCHE_ARKADE = exterior.building.getObjectByName('lyche-arkade');
+const SONDRE_SIDE = ['glasstarn', 'luka'].map((n) => exterior.building.getObjectByName(n)).filter((o): o is THREE.Object3D => !!o);
+function setEra(aar: number) {
+  if (!FLOY || !FLOY_FOR_2012) return;
+  FLOY.visible = aar >= 2012;
+  FLOY_FOR_2012.visible = aar < 2012;
+  for (const o of SONDRE_SIDE) o.visible = aar >= 2012;
+}
+// mai 1945: flagget heises midt på toppen av rundbygget (rotunda.ts: flaggstang), og vaier i vinden
+const FLAGGSTANG = exterior.building.getObjectByName('flaggstang');
+const FLAGG = exterior.building.getObjectByName('flagg') as THREE.Mesh | undefined;
+const heis = { start: -1 }; // tidspunktet heisingen startet (performance.now), −1 = står stille
+function flagFrame(now: number) {
+  if (!FLAGGSTANG?.visible || !FLAGG) return;
+  const u = FLAGG.userData as { top: number; bottom: number; base: Float32Array };
+  if (heis.start >= 0) {
+    // venter litt, og heiser på ca. 7 s (etter klokka, så det går like fort om bildefrekvensen faller)
+    const k = Math.min(1, Math.max(0, ((now - heis.start) / 1000 - 1.5) / 7));
+    FLAGG.position.y = u.bottom + (u.top - u.bottom) * k * k * (3 - 2 * k);
+    if (k >= 1) heis.start = -1;
+  }
+  const pos = FLAGG.geometry.attributes.position as THREE.BufferAttribute;
+  const t = now / 1000;
+  for (let i = 0; i < pos.count; i++) {
+    const x = u.base[i * 3];
+    pos.setZ(i, Math.sin(x * 2.4 - t * 5) * 0.12 * (x / 2.2));
+  }
+  pos.needsUpdate = true;
+}
+function hoistFlag(on: boolean) {
+  if (!FLAGGSTANG || !FLAGG) return;
+  FLAGGSTANG.visible = on;
+  heis.start = on ? performance.now() : -1;
+  FLAGG.position.y = (FLAGG.userData as { bottom: number }).bottom;
+}
+// --- UKA 100 år (historien): «Speed» med lysshow i Dødens dal og fyrverkeri over Samfundet og teltet --------
+// Låta spilles gjennom en egen Aftermovie (lyden skannes for slag og dropp, og driver lysshowet som en video
+// ville gjort). Først Samfundet om kvelden med fyrverkeri, så teltet utenfra mot droppet, og inn i teltet
+// med cinematic-kamera når droppet kommer. Rakettene går på de sterke slagene og i salver på droppene.
+const fw = new Fireworks();
+scene.add(fw.group);
+const jub = new Aftermovie();
+const JUB_URL = `${import.meta.env.BASE_URL}historie/musikk/uka100.m4a`;
+const jubState = { on: false, touring: false, toured: false, beat: 0, drops: new Set<number>(), last: 0, t0: 0 };
+const samfTop = exterior.rotundaTop?.clone() ?? new THREE.Vector3(0, 20, 20);
+/** Utskytingssteder: rundt Samfundet og på sletta rundt teltet i Dødens dal. */
+const fwSites = {
+  // rundt huset (der dronen flyr forbi: sørsiden, inngangen og gata), så rakettene sprekker i bildet
+  samf: [
+    [-70, 30], [-65, -10], [-45, -55], [-10, -75], [30, -60], [-30, 70], [20, 60],
+  ].map(([dx, dz]) => new THREE.Vector3(samfTop.x + dx, 2, samfTop.z + dz)),
+  dal: [-70, -30, 10, 50, 90].flatMap((x) => [dalToWorld(x, 0, -45), dalToWorld(x, 0, 45)]),
+};
+function fwSalvo(where: 'samf' | 'dal' | 'begge', n: number, height = 60) {
+  const sites = where === 'begge' ? [...fwSites.samf, ...fwSites.dal] : fwSites[where];
+  for (let k = 0; k < n; k++) {
+    const site = sites[Math.floor(Math.random() * sites.length)];
+    // lavere over Samfundet, så smellene synes fra dronen som flyr rundt huset
+    fw.launch(site, fwSites.samf.includes(site) ? height * 0.65 : height);
+  }
+}
+jub.video.addEventListener('ended', () => {
+  if (!jubState.on) return;
+  jubState.on = false;
+  fwSalvo('begge', 40, 90); // finalen
+  dal.concert.end();
+});
+/** Sekunder med låt før droppet (= turens inngang i teltet, tour.ts: ENTRY_MIN), og inntoningen. */
+const JUB_LEAD = 32;
+const JUB_FADE = 3;
+const jubPath = { start: 0, drop: 30 };
+function startJub() {
+  if (!jub.loaded) jub.load(JUB_URL);
+  jubState.on = true;
+  jubState.touring = false;
+  jubState.toured = false;
+  jubState.beat = 0;
+  jubState.drops.clear();
+  jubState.last = 0;
+  jubState.t0 = performance.now();
+  jub.fadeIn = 0;
+  jub.video.currentTime = 0;
+  // spilles med en gang (mens vi fortsatt er i tastetrykket/klikket); flyturen starter når skanningen er klar
+  void jub.play().catch(() => {});
+}
+/**
+ * Droneturen (tour.ts, kortversjonen): over hustakene og rett over Trafon, raskt rundt Samfundet mens
+ * fyrverkeriet går, opp over taket og over byen til Dødens dal, og inn gjennom porten akkurat på droppet.
+ * Der tar cinematic over. Låta starter (tonet inn) JUB_LEAD sekunder før droppet.
+ */
+function beginJubTour() {
+  const drop = jub.cues?.drops.find((d) => d > JUB_LEAD) ?? 30;
+  const start = Math.max(0, drop - JUB_LEAD);
+  jubPath.start = start;
+  jubPath.drop = drop;
+  jubState.touring = true;
+  jubState.toured = true;
+  // fyrverkeriet regnes fra der låta starter (slagene før hoppes over)
+  const beats = jub.cues?.beats ?? [];
+  jubState.beat = Math.max(0, beats.findIndex((b) => b >= start));
+  jubState.drops.clear();
+  setCinematic(false);
+  fly.active = false;
+  controls.enabled = false;
+  tour.start(drop - start, camera, true);
+  jub.video.currentTime = start;
+  if (jub.video.paused) void jub.play().catch(() => {});
+}
+function stopJub() {
+  if (jubState.touring) tour.stop(camera);
+  jubState.touring = false;
+  controls.enabled = !cineOn;
+  if (!jubState.on && jub.video.paused) return;
+  jubState.on = false;
+  jub.pause();
+  jub.stopCrowd();
+  jub.fadeIn = 1;
+  fw.clear();
+}
+function jubFrame(_dt: number) {
+  if (!jubState.on) return;
+  jub.setListener(true, 0); // låta høres fullt uansett hvor kameraet er
+  const c = jub.cues;
+  if (!jubState.toured && (c || performance.now() - jubState.t0 > 3000)) beginJubTour();
+  const t = jub.video.currentTime;
+  jub.fadeIn = jubState.toured ? Math.min(1, Math.max(0, (t - jubPath.start) / JUB_FADE)) : 0;
+  if (jubState.touring) {
+    const f = tour.update(_dt, jub.playing ? t - jubPath.start : null, camera, controls.target);
+    if (f.drop || f.done) {
+      // inn gjennom porten på droppet: pyro og CO2, og cinematic tar over inne i teltet
+      tour.stop(camera);
+      jubState.touring = false;
+      dal.concert.fire('pyro');
+      dal.concert.fire('co2');
+      setCinematic(true);
+    }
+  }
+  // fyrverkeriet følger dronen: over Samfundet til den tar av, så over Dødens dal
+  const where = jubState.touring && tour.time < tour.entry - 12 ? 'samf' : 'dal';
+  if (c && jubState.toured) {
+    // salver på droppene (og en mindre over Samfundet også, så det smeller begge steder)
+    for (const d of c.drops)
+      if (t >= d && t - d < 0.5 && !jubState.drops.has(d)) {
+        jubState.drops.add(d);
+        fwSalvo('dal', 18, 70);
+        fwSalvo('samf', 10, 60);
+      }
+    // en rakett på annethvert slag hele tiden, og tre om gangen i de kraftige partiene
+    while (jubState.beat < c.beats.length && c.beats[jubState.beat] <= t) {
+      const b = jubState.beat++;
+      if (t - c.beats[b] > 1.5) continue; // hoppet fram i låta (litt slakk når bildefrekvensen er lav)
+      const hype = c.hype.some(([a, e]) => c.beats[b] >= a && c.beats[b] <= e);
+      if (c.count[b] % 2 === 0) fwSalvo(where, hype ? 3 : 1);
+      else if (c.strength[b] > 0.75) fwSalvo(where, 1);
+    }
+  }
+}
+/** Historien: et tilbygg vokser opp fra bakken (skalering i høyden), se frame(). */
+const vokser: { objs: THREE.Object3D[]; t: number } = { objs: [], t: -1 };
+function growIn(objs: THREE.Object3D[], delay: number) {
+  vokser.objs = objs;
+  vokser.t = -delay;
+  for (const o of objs) o.scale.y = 0.001;
+}
+function stopGrow() {
+  for (const o of vokser.objs) o.scale.y = 1;
+  vokser.objs = [];
+  vokser.t = -1;
+}
+const NB_PARTS = ['nybygget', 'glassforbindelse'].map((n) => exterior.group.getObjectByName(n)).filter((o): o is THREE.Object3D => !!o);
+function setNybygg(on: boolean) {
+  hist.noNybygg = !on;
+  for (const o of NB_PARTS) o.visible = on;
+  applyVisibility();
+}
+function setVenueGlow(ids: string[]) {
+  for (const v of venues.values()) v.hl.visible = ids.includes(v.def.id) || v === hoverVenue;
+}
+/**
+ * Huset i gult (historien: «Da huset var gult», før 1963). Fasadene er malt i teksturer (canvas), så de røde
+ * pikslene byttes mot gult med samme lysstyrke (pussen og skyggene beholdes); røde flatfarger byttes også.
+ * Originalene tas vare på og settes tilbake etterpå.
+ */
+const redMats = new Map<THREE.MeshStandardMaterial, THREE.Color>();
+const yellowMaps = new Map<THREE.MeshStandardMaterial, { orig: THREE.Texture; yellow: THREE.Texture }>();
+function yellowTexture(t: THREE.Texture): THREE.Texture | null {
+  const img = t.image as CanvasImageSource & { width: number; height: number };
+  if (!img?.width) return null;
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height);
+  const px = d.data;
+  let red = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i], gg = px[i + 1], b = px[i + 2];
+    if (r > 60 && r > gg * 1.5 && r > b * 1.5) {
+      red++;
+      const k = Math.min(1.25, r / 175); // lysstyrken i pussen i forhold til grunnfargen
+      px[i] = Math.min(255, 232 * k);
+      px[i + 1] = Math.min(255, 196 * k);
+      px[i + 2] = Math.min(255, 118 * k);
+    }
+  }
+  if (red < (px.length / 4) * 0.1) return null; // ikke en rød fasade
+  g.putImageData(d, 0, 0);
+  const y = new THREE.CanvasTexture(c);
+  for (const k of ['wrapS', 'wrapT', 'flipY', 'anisotropy', 'colorSpace', 'rotation', 'magFilter', 'minFilter', 'generateMipmaps'] as const) (y as any)[k] = (t as any)[k];
+  y.repeat.copy(t.repeat);
+  y.offset.copy(t.offset);
+  y.center.copy(t.center);
+  return y;
+}
+let yellowScanned = false;
+function setHouseYellow(on: boolean) {
+  if (on && !yellowScanned) {
+    yellowScanned = true;
+    const hsl = { h: 0, s: 0, l: 0 };
+    const seen = new Set<THREE.Material>();
+    exterior.building.traverse((o) => {
+      const mm = (o as THREE.Mesh).material;
+      if (!mm) return;
+      for (const m of (Array.isArray(mm) ? mm : [mm]) as THREE.MeshStandardMaterial[]) {
+        if (!m.color || seen.has(m)) continue;
+        seen.add(m);
+        if (m.map) {
+          const y = yellowTexture(m.map);
+          if (y) yellowMaps.set(m, { orig: m.map, yellow: y });
+          continue;
+        }
+        m.color.getHSL(hsl);
+        if ((hsl.h < 0.05 || hsl.h > 0.95) && hsl.s > 0.35 && hsl.l > 0.08 && hsl.l < 0.6) redMats.set(m, m.color.clone());
+      }
+    });
+  }
+  for (const [m, c] of redMats) {
+    if (on) m.color.setRGB(0.8, 0.6, 0.22).multiplyScalar(Math.min(1.2, c.r / 0.45));
+    else m.color.copy(c);
+  }
+  for (const [m, t] of yellowMaps) m.map = on ? t.yellow : t.orig;
+}
+/** Tilbake til vanlig modell etter historien. */
+function histReset() {
+  hist.rise = -1;
+  if (LED_SKJERM) LED_SKJERM.visible = true;
+  stopGrow();
+  setEra(9999);
+  hoistFlag(false);
+  stopJub();
+  hist.noSky = false;
+  if (hist.blackout) {
+    hist.blackout = false;
+    applyLook();
+  }
+  setHouseYellow(false);
+  setVenueGlow([]);
+  if (revy.current) {
+    revy.set(null);
+    ui.setRevy(null);
+  }
+  if (hist.noNybygg) setNybygg(true);
+  exterior.building.visible = true;
+  applyVisibility(); // klippeplanet tilbake
+}
+const outStation = (name: string) => OUT_STATIONS.findIndex((s) => s.name === name);
+function histScene(s: HistStop) {
+  stopScenes();
+  histReset();
+  controls.autoRotate = false;
+  controls.enabled = true;
+  if (!s.nybygg) setNybygg(false);
+  if (s.noHouse) exterior.building.visible = false; // før 1929 sto det ikke noe hus i Elgeseter gate
+  // LED-skjermen over inngangen kom i 2018: skjult på stoppene med årstall før det
+  const aar = Number(s.year.match(/\d{4}/)?.[0] ?? 9999);
+  if (LED_SKJERM) LED_SKJERM.visible = aar >= 2018;
+  setEra(aar);
+  hist.blackout = s.scene === 'krig'; // mørklagt under krigen (setLook nederst)
+  const ute = () => {
+    if (mode !== 'ute') setMode('ute');
+    setPlace('samfundet');
+  };
+  const night = s.scene === 'krig' || s.scene === 'kveld' || s.scene === 'dal' || s.scene === 'jubileum';
+  switch (s.scene) {
+    case 'byen':
+      ute();
+      flyTo(new THREE.Vector3(-420, 330, -380), new THREE.Vector3(0, 10, 80));
+      break;
+    case 'sentrum':
+      ute();
+      flyTo(new THREE.Vector3(-170, 150, -170), new THREE.Vector3(260, 0, 40));
+      break;
+    case 'bygg':
+      ute();
+      flyTo(new THREE.Vector3(-95, 34, -96), new THREE.Vector3(0, 7, 4));
+      hist.rise = 0; // huset vokser opp nedenfra (frame())
+      break;
+    case 'krig':
+    case 'kveld':
+      ute();
+      {
+        const v = exteriorView();
+        flyTo(v.pos, v.target);
+      }
+      break;
+    case 'gate':
+      goOutStation(outStation('Elgeseter gate'));
+      break;
+    case 'frigjoring':
+      ute();
+      // fra gata foran inngangen, med blikket opp mot toppen der flagget heises
+      flyTo(new THREE.Vector3(4, terrainHeight(4, -66) + 3, -66), new THREE.Vector3(1, 17, 8));
+      hoistFlag(true); // 17. mai 1945: flagget til topps
+      break;
+    case 'gul':
+      goOutStation(outStation('Elgeseter gate')); // samme vinkel som postkortet
+      setHouseYellow(true);
+      break;
+    case 'nybygg':
+      goOutStation(outStation('Fra luften'));
+      break;
+    case 'sondre-side':
+      // 2012: den gamle sørfasaden en liten stund, så vokser Lyche-buene, glasstårnet og Luka opp
+      ute();
+      flyTo(new THREE.Vector3(-66, 16, -12), new THREE.Vector3(-15, 5, 14));
+      if (FLOY && FLOY_FOR_2012 && LYCHE_ARKADE) {
+        FLOY.visible = false;
+        FLOY_FOR_2012.visible = true;
+        for (const o of SONDRE_SIDE) o.visible = true;
+        growIn([LYCHE_ARKADE, ...SONDRE_SIDE], 2.2);
+      }
+      break;
+    case 'byggeprosjekter':
+      ute();
+      {
+        const v = exteriorView();
+        flyTo(v.pos, v.target);
+      }
+      setVenueGlow(['selskapssiden', 'strossa', 'rundhallen', 'klubben', 'bodegaen']);
+      break;
+    case 'sal':
+      setMode('storsalen');
+      goStation(sal.stations.findIndex((x) => x.name === 'Gulvet'));
+      break;
+    case 'sal-galleri':
+      setMode('storsalen');
+      goStation(sal.stations.findIndex((x) => x.name === 'Galleriet'));
+      break;
+    case 'revy':
+      setRevy('chaerrity');
+      break;
+    case 'dal':
+      if (mode !== 'ute') setMode('ute');
+      setPlace('dodensdal');
+      concertView(0);
+      break;
+    case 'jubileum':
+      // UKA 100 år: konserten i Dødens dal går med låta, kameraet starter ved Samfundet (jubFrame)
+      if (mode !== 'ute') setMode('ute');
+      setPlace('dodensdal');
+      setConcert(true, false);
+      flyTo(new THREE.Vector3(samfTop.x - 120, 38, samfTop.z - 150), new THREE.Vector3(samfTop.x, 42, samfTop.z));
+      startJub();
+      break;
+  }
+  setLook(night);
+  if (s.scene === 'krig') sky.setOn(false, true); // mørkt hus, ingen skybeams (snu dem av med en gang)
+  hist.noSky = s.scene === 'jubileum'; // fyrverkeriet tar over himmelen (og dronen flyr over taket)
+  if (hist.noSky) sky.setOn(false, true);
+  resize(); // kameraet sentreres ved siden av kortet
+}
+
+const visning = createVisning({
+  onStep: presentStep,
+  onPresentEnd() {
+    ui.showSyn(null);
+    goOutStation(0); // tilbake til oversikten over Samfundet (lukker lokalet som vises)
+  },
+  onOpplevHome: opplevHome,
+  onHistStop: histScene,
+  histSceneMusicTime: () => (jubState.on && !jub.video.paused ? jub.video.currentTime : null),
+  onOpplev(what) {
+    controls.autoRotate = false;
+    if (what === 'dal') {
+      void startTour();
+      return;
+    }
+    stopScenes();
+    controls.enabled = false;
+    film.start();
+  },
+  onOpplevLeave() {
+    stopScenes();
+    histReset();
+    controls.autoRotate = false;
+    controls.enabled = true;
+    setLook(false);
+    goOutStation(0);
+    ui.collapse(false);
+  },
+});
+visning.onChange(() => resize());
+
 // --- Størrelse ------------------------------------------------------------
 function resize() {
   const { clientWidth: w, clientHeight: h } = app;
@@ -1396,10 +1925,15 @@ function resize() {
   mimre.setSize(w, h);
   camera.aspect = w / h;
   const side = document.querySelector<HTMLElement>('.side');
-  const offset = w > 700 && side ? (side.offsetLeft + side.offsetWidth) / 2 : 0;
+  let offset = w > 700 && side ? (side.offsetLeft + side.offsetWidth) / 2 : 0;
   // mobil: panelet er et bunnark, så kameraet sentreres i den synlige delen over det
   const sheetOpen = w <= 700 && side && !side.classList.contains('collapsed') && !document.body.classList.contains('touring');
-  const offsetY = sheetOpen ? side.offsetHeight / 2 : 0;
+  let offsetY = sheetOpen ? side.offsetHeight / 2 : 0;
+  // presentasjonen: kortet står til høyre (bunnark på mobil), så kameraet sentreres i resten av bildet
+  // (samme for kortet i Historien til UKA)
+  const pcard = document.body.classList.contains('presenting') ? document.querySelector<HTMLElement>('.pres-card') : document.querySelector<HTMLElement>('.hist:not(.hidden) .hist-card');
+  if (pcard && w > 700) [offset, offsetY] = [-(w - pcard.offsetLeft) / 2, 0];
+  else if (pcard) [offset, offsetY] = [0, (h - pcard.offsetTop) / 2];
   camera.setViewOffset(w, h, -offset, offsetY, w, h);
   camera.updateProjectionMatrix();
 }
@@ -1552,7 +2086,9 @@ function frame() {
 
   updateXray(dt);
   sky.update(dt, clock.elapsedTime);
-  if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : undefined);
+  if (concertOn) dal.concert.update(clock.elapsedTime, movieOn ? movie.update(dt) : jubState.on ? jub.update(dt) : undefined);
+  jubFrame(dt);
+  fw.update(dt);
   mimre.update(dt);
   // miljølyset (refleksjonene) i salen dimmes med salslyset under filmen
   if (!salConcertOn) {
@@ -1636,10 +2172,44 @@ function frame() {
       setCinematic(true);
     }
   }
+  flagFrame(performance.now());
+  if (vokser.objs.length) {
+    vokser.t += dt;
+    if (vokser.t >= 0) {
+      if (FLOY_FOR_2012?.visible && vokser.objs.includes(LYCHE_ARKADE!)) {
+        FLOY_FOR_2012.visible = false; // buevinduene byttes mot arkaden i det den begynner å vokse
+        FLOY!.visible = true;
+      }
+      const k = Math.min(1, vokser.t / 2.5);
+      const e = k * k * (3 - 2 * k);
+      for (const o of vokser.objs) o.scale.y = Math.max(0.001, e);
+      if (k >= 1) vokser.objs = [];
+    }
+  }
+  if (hist.rise >= 0) {
+    // 1929: huset vokser opp nedenfra (klippeplanet stiger fra bakken til over taket på ca. 5 s)
+    hist.rise = Math.min(1, hist.rise + dt / 5);
+    const e = hist.rise * hist.rise * (3 - 2 * hist.rise);
+    setClipY(hist.rise >= 1 ? 1e4 : -1.5 + e * (CUT_TOP + 1.5));
+    if (hist.rise >= 1) hist.rise = -1;
+  }
+  if (film.active) {
+    fly.active = false;
+    const f = film.update(dt, camera, controls.target);
+    visning.filmOverlay(f);
+    if (f.pyro) {
+      dal.concert.fire('pyro');
+      dal.concert.fire('co2');
+    }
+    if (f.done) {
+      visning.filmEnd();
+      setCinematic(true); // konserten fortsetter bak sluttkortet
+    }
+  }
   if (cineOn && cd) cine.update(cd, clock.elapsedTime, camera, controls.target);
-  ui.setCineFrame(cineOn || tourOn, cineOn && cine.heli, clock.elapsedTime + 21 * 3600);
-  ui.setShot(cineOn ? `${cine.number} · ${cine.name}` : null);
-  ui.setVideoTime(videoTimer && movieOn ? movie.video.currentTime : null);
+  ui.setCineFrame(cineOn || tourOn || film.active, cineOn && cine.heli, clock.elapsedTime + 21 * 3600);
+  ui.setShot(cineOn && visning.current !== 'opplev' ? `${cine.number} · ${cine.name}` : null); // kameranummeret er for oss, ikke i Opplev UKA
+  ui.setVideoTime(videoTimer && movieOn && visning.current !== 'opplev' ? movie.video.currentTime : null);
   // credit for videoen: i starten (etter droppet inne i teltet under omvisningen) og mot slutten
   {
     const t = movie.video.currentTime;
@@ -1664,7 +2234,7 @@ function frame() {
   if (walk.active) {
     walk.update(dt);
     walk.target(controls.target); // blikkpunktet følger med (salen eller Rundhallen, se lookingUnder)
-  } else if (!cineOn && !tourOn) controls.update();
+  } else if (!cineOn && !tourOn && !film.active) controls.update();
   // tåka følger hvor langt ut kameraet er, så kanten av kartet alltid forsvinner, men nærbildet er klart
   if (scene.fog instanceof THREE.Fog && mode === 'ute') {
     const dist = camera.position.distanceTo(controls.target);
@@ -1682,4 +2252,73 @@ function frame() {
 }
 
 // Feilsøking i dev: window.__samf
-if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, mimre, setMimre, playMimre, walk, startWalk, stopWalk, lysbord, hand, setHand, tyven, startTyv, stopTyv, setCinematic, dalCine, salCine, tour, startTour, stopTour } });
+if (import.meta.env.DEV) Object.assign(window, { __samf: { THREE, renderer, camera, controls, sal, scene, setMode, goStation, fly, setCut, setLook, goOutStation, focusVenue, xr, renderFrame, setConcert, concertView, movie, startMovie, dal, salKonsert, startSalConcert, stopSalConcert, revy, setRevy, mimre, setMimre, playMimre, walk, startWalk, stopWalk, lysbord, hand, setHand, tyven, startTyv, stopTyv, setCinematic, dalCine, salCine, tour, startTour, stopTour, fw, jub, jubState } });
+
+// ny visning fra adressen (?visning=start eller ?visning=partner); uten parameter vises dagens meny
+{
+  const v = visning.fromUrl();
+  if (v !== 'backstage') visning.set(v);
+}
+
+// --- Tilbakemeldinger: knappen nede i hjørnet, med skjermbilde og «hopp hit»-lenke (ui/feedback.ts) ---
+const r3 = (v: THREE.Vector3) => [v.x, v.y, v.z].map((x) => +x.toFixed(2));
+createFeedback({
+  grabScene() {
+    renderFrame(); // tegnes på nytt og kopieres med en gang, før nettleseren tømmer lerretet
+    const src = renderer.domElement;
+    const c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    c.getContext('2d')!.drawImage(src, 0, 0);
+    return c;
+  },
+  state: () => ({
+    visning: visning.current,
+    modus: mode,
+    sted: place,
+    kveld: night,
+    lokale: focus?.def.id ?? null,
+    snitt: cutHeight,
+    kamera: r3(camera.position),
+    blikk: r3(controls.target),
+    gaar: walk.active,
+    konsert: concertOn,
+    salkonsert: salConcertOn,
+    mimre: mimre.active,
+    cinematic: cineOn,
+    omvisning: tourOn,
+  }),
+  link() {
+    const url = new URL(location.href);
+    url.searchParams.set('til', [mode, place, night ? 'kveld' : 'dag', focus?.def.id ?? ''].join('~'));
+    url.searchParams.set('kam', [...r3(camera.position), ...r3(controls.target)].join(','));
+    return url.toString();
+  },
+});
+
+// «hopp hit» fra en tilbakemelding: ?til=modus~sted~dag|kveld~lokale&kam=x,y,z,tx,ty,tz
+{
+  const q = new URLSearchParams(location.search);
+  const til = q.get('til');
+  if (til) {
+    const [m, p, n, v] = til.split('~');
+    if (n === 'kveld') setLook(true);
+    if (m === 'storsalen' || m === 'planer') setMode(m);
+    else if (v && venues.has(v)) focusVenue(v);
+    else if (p === 'dodensdal') {
+      setPlace('dodensdal');
+      ui.setOutStation(null);
+    }
+    const k = (q.get('kam') ?? '').split(',').map(Number);
+    if (k.length === 6 && k.every(Number.isFinite)) {
+      fly.active = false;
+      camera.position.set(k[0], k[1], k[2]);
+      controls.target.set(k[3], k[4], k[5]);
+      controls.update();
+    }
+    const url = new URL(location.href);
+    url.searchParams.delete('til');
+    url.searchParams.delete('kam');
+    history.replaceState(null, '', url);
+  }
+}

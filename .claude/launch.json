@@ -1,8 +1,58 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"], "port": 5173 },
-    { "name": "omgivelser-visning", "runtimeExecutable": "python3", "runtimeArgs": ["-m", "http.server", "5191", "--bind", "127.0.0.1", "--directory", "/private/tmp/claude-501/-Users-jonaskh-Samfundet3D-UKA/91abdde2-8b31-42b0-9bdc-5ab4e696ac50/scratchpad/kontekst_test"], "port": 5191 },
-    { "name": "dev-revy", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--port", "5174", "--strictPort"], "port": 5174 }
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "omgivelser-visning",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5191",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "/private/tmp/claude-501/-Users-jonaskh-Samfundet3D-UKA/91abdde2-8b31-42b0-9bdc-5ab4e696ac50/scratchpad/kontekst_test"
+      ],
+      "port": 5191
+    },
+    {
+      "name": "dev-revy",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5174",
+        "--strictPort"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "dev-musikk",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "5176",
+        "--strictPort"
+      ],
+      "port": 5176
+    }
   ]
 }

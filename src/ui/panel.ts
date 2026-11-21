@@ -1,5 +1,7 @@
 import type { Room, VisibilitySpot } from '../data/types';
 import { COLORS, SPOT_LABEL } from '../data/palette';
+import { openLightbox } from './lightbox';
+import { SYNLIGHET, SYN_GROUP_COLOR, SYN_GROUP_LABEL, synPhoto, type SynDef, type SynGroup } from '../data/synlighet';
 
 /*
  * Panelet: først velges stedet (Samfundet eller Dødens dal, to tydelige kort med hver sin farge), og
@@ -37,12 +39,18 @@ export interface VenueCard {
   capacity?: number;
   /** Lokalet ligger et annet sted enn Samfundet: knapp tilbake. */
   away?: boolean;
+  /** Synlighetsstedene i lokalet (fra synlighet.ts), med bilde fra produktarket øverst i kortet. */
+  syn: SynDef[];
 }
 
 interface UIOptions {
   venues: VenueItem[];
   onPlace(p: PlaceId): void;
   onVenue(id: string | null): void;
+  /** «Ny visning»: startsiden med inngangene Opplev UKA, Partner og Backstage. */
+  onNyVisning(): void;
+  /** Et synlighetssted er valgt i lista (eller kortet lukkes med null). */
+  onSyn(id: string | null): void;
   onVenueHover(id: string | null): void;
   onVenueEnter(): void;
   onVenueBack(): void;
@@ -118,6 +126,29 @@ async function setFullscreen(on: boolean) {
   }
 }
 
+/** Lista over synlighetsstedene, gruppert (samme stil som lokalvelgeren). */
+function synList(groups: SynGroup[]) {
+  return `<div class="venues syn">${groups
+    .map((g) => {
+      const items = SYNLIGHET.filter((d) => d.group === g);
+      const head = groups.length > 1 ? `<p class="vgroup">${esc(SYN_GROUP_LABEL[g])}</p>` : '';
+      return `${head}<div class="stations">${items
+        .map((d) => `<button data-syn="${d.id}"${d.venue ? ` data-syn-venue="${d.venue}"` : ''}><i style="background:${hex(SYN_GROUP_COLOR[g])}"></i>${esc(d.name)}</button>`)
+        .join('')}</div>`;
+    })
+    .join('')}</div>`;
+}
+
+/** Bildene øverst i et kort: stort bilde, små bilder under når det er flere, og bildetekst. */
+function photoBlock(photos: string[], note?: string, label?: string) {
+  if (!photos.length) return '';
+  return `<figure class="syn-photo">
+    <button class="syn-main" data-photo="0" title="Vis bildet stort"><img src="${synPhoto(photos[0])}" alt="${esc(label ?? '')}" loading="lazy"></button>
+    ${photos.length > 1 ? `<div class="syn-thumbs">${photos.map((p, i) => `<button data-thumb="${i}"${i === 0 ? ' class="active"' : ''}><img src="${synPhoto(p)}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}
+    ${note ? `<figcaption>${esc(note)}</figcaption>` : ''}
+  </figure>`;
+}
+
 export function createUI(opts: UIOptions) {
   const side = document.createElement('aside');
   side.className = 'side';
@@ -139,6 +170,7 @@ export function createUI(opts: UIOptions) {
         <b>Dødens dal</b><span>Konserttelt · 6&nbsp;400 plasser</span>
       </button>
     </nav>
+    <button class="ny-visning" data-ny-visning><b>✦ Ny visning</b><span>Opplev UKA · Partner · Backstage</span></button>
     <div class="tour-row">
       <button class="tour-btn" data-tour><b><i>▶</i>Veien til Dødens dal</b></button>
       <button class="tour-fs-start" data-tour-fs title="Veien til Dødens dal i fullskjerm" aria-label="Veien til Dødens dal i fullskjerm">${FS_ICON}</button>
@@ -151,6 +183,8 @@ export function createUI(opts: UIOptions) {
       </div>
       <p class="hint" data-hint></p>
       <div data-for="ute">
+        <h2>Synlighet</h2>
+        ${synList(['lokale', 'vegg', 'plakat', 'annet'])}
         <h2>Lokaler</h2>
         <div class="venues">${groups
           .map(
@@ -223,6 +257,8 @@ export function createUI(opts: UIOptions) {
         <button data-cstep="-1" title="Forrige klipp">◀ Forrige</button>
         <button data-cstep="1" title="Neste klipp">Neste ▶</button>
       </div>
+      <h2>Synlighet</h2>
+      ${synList(['dal'])}
       <h2>Kamera</h2>
       <div class="stations">${opts.dalViews.map((s, i) => `<button data-cview="${i}">${esc(s)}</button>`).join('')}</div>
     </section>
@@ -267,6 +303,31 @@ export function createUI(opts: UIOptions) {
     b.onpointerenter = () => opts.onVenueHover(b.dataset.venue!);
     b.onpointerleave = () => opts.onVenueHover(null);
   });
+  side.querySelector<HTMLButtonElement>('[data-ny-visning]')!.onclick = () => opts.onNyVisning();
+  side.querySelectorAll<HTMLButtonElement>('[data-syn]').forEach((b) => {
+    b.onclick = () => opts.onSyn(b.classList.contains('active') ? null : b.dataset.syn!);
+    const v = b.dataset.synVenue;
+    if (v) {
+      b.onpointerenter = () => opts.onVenueHover(v);
+      b.onpointerleave = () => opts.onVenueHover(null);
+    }
+  });
+  const setSynActive = (id: string | null) => side.querySelectorAll<HTMLButtonElement>('[data-syn]').forEach((b) => b.classList.toggle('active', b.dataset.syn === id));
+
+  /** Kobler bildene i kortet: små bilder bytter det store, det store åpnes over hele skjermen. */
+  const wirePhotos = (photos: string[], title: string) => {
+    let cur = 0;
+    const main = info.querySelector<HTMLImageElement>('.syn-main img');
+    info.querySelector<HTMLButtonElement>('.syn-main')?.addEventListener('click', () => openLightbox(photos, cur, title));
+    info.querySelectorAll<HTMLButtonElement>('[data-thumb]').forEach((t) =>
+      t.addEventListener('click', () => {
+        cur = Number(t.dataset.thumb);
+        main!.src = synPhoto(photos[cur]);
+        info.querySelectorAll('[data-thumb]').forEach((x) => x.classList.toggle('active', x === t));
+      }),
+    );
+  };
+
   const cut = side.querySelector<HTMLInputElement>('#cut')!;
   cut.oninput = () => opts.onCut(Number(cut.value) / 1000);
   side.querySelectorAll<HTMLButtonElement>('[data-cut]').forEach((b) => (b.onclick = () => opts.onCutFloor(b.dataset.cut || null)));
@@ -542,22 +603,53 @@ export function createUI(opts: UIOptions) {
     },
     /** Kort for et valgt lokale (eller null for å skjule). */
     showVenue(v: VenueCard | null) {
+      setSynActive(null);
       if (!v) {
         info.classList.add('hidden');
         return;
       }
       info.classList.remove('hidden');
+      // bildet fra produktarket: helst et bilde av selve lokalet (konseptlokalet), ellers det første som finnes
+      const own = v.syn.find((d) => d.group === 'lokale' && d.exact !== false && d.photos.length);
+      const photos = own?.photos ?? [];
       info.innerHTML = `
+        ${photoBlock(photos, own?.photoNote, v.name)}
         <p class="muted"><i class="dot" style="background:${hex(v.color)}"></i>${esc(v.kindLabel)} · ${esc(v.where)}</p>
         <h2>${esc(v.name)}</h2>
         <p>${esc(v.blurb)}</p>
         ${v.capacity ? `<p>Kapasitet: <b>${fmt(v.capacity)}</b></p>` : ''}
         ${v.modeled ? '' : '<p class="muted">Innredningen kommer. Foreløpig vises bare hvor lokalet ligger.</p>'}
-        ${v.spots.length ? `<h3>Synlighet her</h3><ul>${v.spots.map((s) => `<li>${esc(s.name)} <span class="tag">${SPOT_LABEL[s.type]}</span></li>`).join('')}</ul>` : ''}
+        ${v.syn.length ? `<h3>Synlighet her</h3><div class="syn-chips">${v.syn.map((d) => `<button data-chip="${d.id}"><i style="background:${hex(SYN_GROUP_COLOR[d.group])}"></i>${esc(d.name)}</button>`).join('')}</div>` : ''}
         <div class="card-actions">${v.canEnter ? '<button class="primary" data-act="enter">Gå inn</button>' : ''}${v.away ? '<button data-act="back">Til Samfundet</button>' : ''}<button data-act="close">Lukk</button></div>`;
       info.querySelector<HTMLButtonElement>('[data-act="back"]')?.addEventListener('click', () => opts.onVenueBack());
       info.querySelector<HTMLButtonElement>('[data-act="enter"]')?.addEventListener('click', () => opts.onVenueEnter());
       info.querySelector<HTMLButtonElement>('[data-act="close"]')!.addEventListener('click', () => opts.onVenue(null));
+      info.querySelectorAll<HTMLButtonElement>('[data-chip]').forEach((b) => b.addEventListener('click', () => opts.onSyn(b.dataset.chip!)));
+      wirePhotos(photos, v.name);
+    },
+    /**
+     * Kort for et synlighetssted: bilde fra produktarket, tekst og hvor det er. `venueName` er lokalet som vises
+     * i modellen (knapp for å se kortet for lokalet); `placed` sier om modellen viser stedet (lokalet eller
+     * kameravinkelen i Dødens dal).
+     */
+    showSyn(d: SynDef | null, o: { venueName?: string; placed: boolean } = { placed: false }) {
+      setSynActive(d?.id ?? null);
+      if (!d) {
+        info.classList.add('hidden');
+        return;
+      }
+      info.classList.remove('hidden');
+      const note = !o.placed ? 'Ikke merket i modellen ennå.' : d.exact === false ? 'Den nøyaktige plasseringen merkes i modellen senere.' : '';
+      info.innerHTML = `
+        ${photoBlock(d.photos, d.photoNote, d.name)}
+        <p class="muted"><i class="dot" style="background:${hex(SYN_GROUP_COLOR[d.group])}"></i>${esc(SYN_GROUP_LABEL[d.group])} · ${esc(d.where)}</p>
+        <h2>${esc(d.name)}</h2>
+        <p>${esc(d.text)}</p>
+        ${note ? `<p class="muted syn-note">${note}</p>` : ''}
+        <div class="card-actions">${o.venueName ? `<button data-act="venue">Om ${esc(o.venueName)}</button>` : ''}<button data-act="close">Lukk</button></div>`;
+      info.querySelector<HTMLButtonElement>('[data-act="venue"]')?.addEventListener('click', () => opts.onVenue(d.venue!));
+      info.querySelector<HTMLButtonElement>('[data-act="close"]')!.addEventListener('click', () => opts.onSyn(null));
+      wirePhotos(d.photos, d.name);
     },
     setStation(i: number | null) {
       side.querySelectorAll<HTMLButtonElement>('[data-station]').forEach((b) => b.classList.toggle('active', Number(b.dataset.station) === i));

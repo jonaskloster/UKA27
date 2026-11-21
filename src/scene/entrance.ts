@@ -346,13 +346,16 @@ export function buildEntrance({ cx, cz, r, red, bump, ground, doorY }: Opts) {
     const y0 = fy1 + 0.21;
     const zc = D - 0.12;
     const caseMat = new THREE.MeshStandardMaterial({ color: '#121314', roughness: 0.5, metalness: 0.3 });
-    bay.add(box(lw + 0.16, lh + 0.14, 0.28, caseMat, 0, y0 + (lh + 0.14) / 2, zc, 0.02));
+    const led = new THREE.Group();
+    led.name = 'led-skjerm'; // skjules i historien før 2018 (main.ts: histScene)
+    bay.add(led);
+    led.add(box(lw + 0.16, lh + 0.14, 0.28, caseMat, 0, y0 + (lh + 0.14) / 2, zc, 0.02));
     const screen = new THREE.Mesh(
       new THREE.PlaneGeometry(lw, lh),
       ledMaterial(0.85, 1.25),
     );
     screen.position.set(0, y0 + 0.07 + lh / 2, zc + 0.16); // 2 cm foran kassen (1 mm ga z-flimmer på avstand)
-    bay.add(screen);
+    led.add(screen);
   }
 
   // ---------- Plakatskap, lufterist ----------

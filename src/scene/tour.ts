@@ -118,6 +118,7 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
   let baseFov = 45;
   let fired = false;
   let finished = false;
+  let passMode = false; // kortversjonen: rett over Trafon (se start())
   // flybanen fra der sirklingen slutter til langt inn i teltet
   let path = new THREE.CatmullRomCurve3([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]);
   let sEntry = 1; // buelengden fram til inngangen
@@ -248,10 +249,15 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
     get entry() {
       return entry;
     },
-    /** `drop`: tidspunktet i videoen der dronen skal komme inn i teltet. */
-    start(drop: number, camera: THREE.PerspectiveCamera) {
+    /**
+     * `drop`: tidspunktet i videoen der dronen skal komme inn i teltet.
+     * `pass`: kortversjonen (historien, UKA 100 år): rett over Trafon i stedet for buen rundt den.
+     */
+    start(drop: number, camera: THREE.PerspectiveCamera, pass = false) {
+      passMode = pass;
       entry = Math.max(ENTRY_MIN, drop);
-      orbitEnd = Math.max(ORBIT_MIN, entry - 11.5);
+      // kortversjonen flyr roligere over byen (14 s i stedet for 11,5)
+      orbitEnd = Math.max(ORBIT_MIN, entry - (pass ? 14 : 11.5));
       t = 0;
       fired = false;
       finished = false;
@@ -279,9 +285,13 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
         const r = THREE.MathUtils.degToRad(deg);
         return new THREE.Vector3(tr.x + LOOP_R * Math.cos(r), tr.y + h, tr.z + LOOP_R * Math.sin(r));
       };
+      // kortversjonen: ett punkt rett over Trafon (dronen suser over taket) i stedet for buen rundt
+      const loopPts = pass ? [new THREE.Vector3(tr.x - 4, tr.y + 22, tr.z - 6)] : LOOP.map(([d, h]) => ring(d, h));
+      // (kortversjonen starter nærmere Trafon, så innledningen ikke må gå så fort)
+      const startPts = pass ? INTRO_START.slice(2) : INTRO_START;
       const ip = [
-        ...INTRO_START.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
-        ...LOOP.map(([d, h]) => ring(d, h)),
+        ...startPts.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+        ...loopPts,
         ...INTRO_TRANSIT.map(([x, y, z]) => new THREE.Vector3(x, y, z)),
         endP.clone(),
         endP.clone().addScaledVector(endDir, 20), // bare for retningen i endepunktet
@@ -291,12 +301,21 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
       const lens = intro.getLengths(3000);
       introLen = lens[3000];
       const sOf = (i: number) => lens[Math.round((i / (ip.length - 1)) * 3000)];
-      introKeys = [
-        { t: 0, s: 0, v: 38 },
-        { t: T_LOOP0, s: sOf(INTRO_START.length), v: 28 },
-        { t: T_LOOP1, s: sOf(INTRO_START.length + LOOP.length - 1), v: 32 },
-        { t: orbitEnd, s: sOf(ip.length - 2), v: V_HAND },
-      ];
+      // kortversjonen: én jevn bevegelse fra start til inngangen (ingen mellomnøkler som gir rykk); farten
+      // i starten velges så snittfarten går opp, og den glir over i flyturens fart på slutten
+      const passEnd = sOf(ip.length - 2);
+      const vStart = THREE.MathUtils.clamp((2 * passEnd) / orbitEnd - V_HAND, 8, 40);
+      introKeys = pass
+        ? [
+            { t: 0, s: 0, v: vStart },
+            { t: orbitEnd, s: passEnd, v: V_HAND },
+          ]
+        : [
+            { t: 0, s: 0, v: 38 },
+            { t: T_LOOP0, s: sOf(INTRO_START.length), v: 28 },
+            { t: T_LOOP1, s: sOf(INTRO_START.length + LOOP.length - 1), v: 32 },
+            { t: orbitEnd, s: sOf(ip.length - 2), v: V_HAND },
+          ];
       trafoLook.copy(tr).setY(tr.y + 4.5);
 
       // flyturen starter i samme punkt og retning som innledningen slutter (et hjelpepunkt bak og ett foran);
@@ -400,7 +419,8 @@ export function createTour(o: { center: THREE.Vector3; radius: number; dal: ToWo
         // Blikket snur seg over hele buen fra Trafon til Samfundet. Retningene blandes (ikke punktene,
         // for Samfundet ligger mye lenger unna og ville trukket blikket brått over).
         const wS = THREE.MathUtils.smoothstep(t, T_LOOP0 - 0.4, orbitEnd - 2.5);
-        const wT = THREE.MathUtils.smoothstep(t, 0.3, 2.5) * (1 - wS);
+        // (i kortversjonen ser dronen framover over Trafon i stedet for å stirre på den)
+        const wT = passMode ? 0 : THREE.MathUtils.smoothstep(t, 0.3, 2.5) * (1 - wS);
         const wA = Math.max(0, 1 - wT - wS);
         const sum = wA + wT + wS;
         const dirTo = (v: THREE.Vector3) => tmp.subVectors(v, p).normalize();

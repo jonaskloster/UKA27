@@ -935,8 +935,14 @@ function wingCover(m: Massing, rot: Massing | undefined): Cover {
   };
 }
 
-function wing(m: Massing, M: Mats, rot: Massing | undefined) {
+/**
+ * Fløyen. `before2012`: den opprinnelige sørfasaden (postkort fra Trondheim byarkiv, se historie.ts), før
+ * Lyche ble bygd ut i 2012: åtte lave buevinduer på bakkeplan der arkaden står i dag (brukes i historien).
+ * Arkaden heter «lyche-arkade» og inngangsboksen «luka», så historien kan skjule dem (main.ts: setEra).
+ */
+function wing(m: Massing, M: Mats, rot: Massing | undefined, before2012 = false) {
   const G = new THREE.Group();
+  G.name = before2012 ? 'floy-for-2012' : 'floy';
   const { o, gable } = wingShape(m, rot);
   const ridge = m.ridge ?? m.eave + 2;
   const inset = m.roofInset ?? 4;
@@ -1009,12 +1015,17 @@ function wing(m: Massing, M: Mats, rot: Massing | undefined) {
         continue;
       }
       e.openings.push({ s, y: lyche ? 4.98 : 3.95, w: 1.1, h: 1.85, kind: 'rect', lit: rnd() < 0.55, cols: 3, rows: 4, sill: true });
+      // de opprinnelige buevinduene på bakkeplan mot sør (der Lyche-buene står fra 2012)
+      if (lyche && before2012) e.openings.push({ s, y: 1.3, w: 1.9, h: 1.3, kind: 'arch', lit: rnd() < 0.35, cols: 3, rows: 1, sill: true });
       if (!south) e.openings.push({ s, y: 1.35, w: 1.0, h: 1.5, kind: 'rect', lit: rnd() < 0.25, cols: 2, rows: 2, sill: true });
     }
-    if (lyche) {
+    if (lyche && !before2012) {
       // Lyche-arkaden, og hovedinngangen (svart boks i flukt med Lyche) mellom glasstårnet og Lyche
-      G.add(lycheArcade(a, b, [nx, nz], LYCHE_FROM, LYCHE_TO, M));
-      G.add(entranceBlock(a, b, [nx, nz], ENTRY_FROM, LYCHE_FROM, M));
+      const arc = lycheArcade(a, b, [nx, nz], LYCHE_FROM, LYCHE_TO, M);
+      arc.name = 'lyche-arkade';
+      const luka = entranceBlock(a, b, [nx, nz], ENTRY_FROM, LYCHE_FROM, M);
+      luka.name = 'luka';
+      G.add(arc, luka);
     }
   }
   G.add(buildFacades(edges, { y0: m.base, y1: m.eave, plinthTop: 0.6, color: '#b5362b', seed: 31 }, plasterBump()));
@@ -1317,8 +1328,16 @@ export function buildExterior(data: Building) {
       building.add(rot.group);
       out.enter.push(...rot.enter);
       out.top = rot.top;
-    } else if (m.id === 'gammelt-bygg') building.add(wing(m, M, rot));
-    else if (m.id === 'glasstarn') building.add(stairTower(m, M));
+    } else if (m.id === 'gammelt-bygg') {
+      building.add(wing(m, M, rot));
+      const pre = wing(m, M, rot, true); // vises bare i historien før 2012 (main.ts: setEra)
+      pre.visible = false;
+      building.add(pre);
+    } else if (m.id === 'glasstarn') {
+      const t = stairTower(m, M);
+      t.name = 'glasstarn';
+      building.add(t);
+    }
     else if (m.id === 'nybygg') building.add(buildNewBuilding(m, massing.find((x) => x.id === 'nybygg-tekn'), massing.find((x) => x.id === 'glassgarden')));
     else if (m.id === 'nybygg-tekn') continue; // bygges sammen med nybygget
     else if (m.id === 'glassgarden' && m.outline) {

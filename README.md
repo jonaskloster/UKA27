@@ -198,7 +198,11 @@ endre en synlighetsflate eller pris, skal det bare være å redigere data.
 1. **Grunnmur (ferdig)** – pipeline fra polygon → 3D, etasjevalg, eksplodert visning, klikk for info.
 2. **Ekte romplaner** – romplan-editor (ferdig), alle 12 tegninger kalibrert (se kalibreringsloggen i docs/romplaner.md). Neste: etasjehøyder fra snittegningene, og tegne inn rommene.
 3. **Resten av etasjene** + trapper/åpninger mellom etasjer.
-4. **Synlighetsflater** – salgsgruppa fyller inn ekte flater, rekkevidde, prisklasser, bilder.
+4. **Synlighet (startet)** – lista «Synlighet» i panelet viser stedene fra produktarkene for UKA-27
+   (`src/data/synlighet.ts`, bilder i `public/synlighet/`), med bilde, kort tekst og lokalet eller
+   kameravinkelen i modellen. Med vilje uten priser. **Neste:** merke flatene som mangler i modellen
+   (Vollan, Tyskland-trappen, de fem rotundene, Storsal-barene, toalettene, kransen og plakattrappene),
+   og plassere de fem stedene i Dødens dal nøyaktig (skiltet ved utgangen og gjerdet ved urinalene finnes ikke i modellen).
 5. **Salgsfunksjoner** – filtrer på type/pris, "pakker" som lyser opp flere flater, kamera-turer til hver flate, delbar lenke til en flate.
 6. **Polish** – dører/vinduer, enkle møbler/scener, fasade, etiketter i 3D, mobil.
 7. **Publisering** – statisk bygg (`npm run build`), host på f.eks. GitHub Pages / Netlify.

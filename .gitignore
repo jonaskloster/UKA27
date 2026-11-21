@@ -4,3 +4,7 @@ dist
 
 # Originaltegninger fra Sikringskomiteen – passordbeskyttet, skal aldri i git eller i bygget
 tegninger/
+
+# tilbakemeldinger lagret lokalt i dev (ui/feedback.ts)
+tilbakemeldinger/
+.env.local

@@ -229,7 +229,7 @@ export class Aftermovie {
     if (!this.ctx || !this.muffle || !this.volume) return;
     const now = this.ctx.currentTime;
     const freq = inside ? 20000 : Math.max(220, 650 - distance * 1.2);
-    const gain = (inside ? 1 : Math.max(0.12, Math.min(0.7, 0.7 - (distance - 20) / 500))) * this.endFade;
+    const gain = (inside ? 1 : Math.max(0.12, Math.min(0.7, 0.7 - (distance - 20) / 500))) * this.endFade * this.fadeIn;
     this.muffle.frequency.setTargetAtTime(freq, now, 0.25);
     this.volume.gain.setTargetAtTime(gain, now, 0.25);
     // publikumslyden: klar inne, dempet utenfor, og borte når man zoomer langt ut
@@ -319,6 +319,9 @@ export class Aftermovie {
     this.crowdSrc = false;
     this.crowdGain = null;
   }
+
+  /** Ekstra styrke 0–1 (inntoning når lyden starter midt i låta, f.eks. i historien). */
+  fadeIn = 1;
 
   /** 1 til de siste sekundene av videoen, så ned mot 0 når den slutter: lyden og blinderne toner ut. */
   get endFade() {

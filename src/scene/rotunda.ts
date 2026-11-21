@@ -610,6 +610,46 @@ export function buildRotunda(m: Massing, covers: Cover[]) {
       clamp.position.copy(tOut);
       G.add(clamp);
     }
+    // flaggstang midt på lokket med norsk flagg; skjult til vanlig, heises i historien (mai 1945, main.ts)
+    {
+      const fg = new THREE.Group();
+      fg.name = 'flaggstang';
+      fg.visible = false;
+      const poleH = 10;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, poleH, 10), white);
+      pole.position.set(cx, capTop + poleH / 2, cz);
+      pole.castShadow = true;
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), new THREE.MeshStandardMaterial({ color: '#d9b45a', roughness: 0.35, metalness: 0.7 }));
+      knob.position.set(cx, capTop + poleH + 0.08, cz);
+      fg.add(pole, knob);
+      // flagget (22:16), festet i stangen langs venstre kant; userData brukes til heising og vaiing
+      const c = document.createElement('canvas');
+      c.width = 220;
+      c.height = 160;
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#ba0c2f';
+      g.fillRect(0, 0, 220, 160);
+      g.fillStyle = '#ffffff';
+      g.fillRect(60, 0, 40, 160);
+      g.fillRect(0, 60, 220, 40);
+      g.fillStyle = '#00205b';
+      g.fillRect(70, 0, 20, 160);
+      g.fillRect(0, 70, 220, 20);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const fw = 2.2;
+      const fh = 1.6;
+      const geo = new THREE.PlaneGeometry(fw, fh, 16, 4);
+      geo.translate(fw / 2, -fh / 2, 0);
+      const flag = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, side: THREE.DoubleSide }));
+      flag.name = 'flagg';
+      flag.castShadow = true;
+      flag.position.set(cx, capTop + poleH - 0.05, cz);
+      flag.rotation.y = Math.PI; // vaier ut mot vest (−x, mot Elgeseter gate), sett fra siden fra inngangen
+      flag.userData = { top: capTop + poleH - 0.05, bottom: capTop + fh + 0.3, base: Float32Array.from(geo.attributes.position.array as Float32Array) };
+      fg.add(flag);
+      G.add(fg);
+    }
     // aluminiumsstige fra takflaten opp til kanten av lokket, mot nybygget
     {
       const footR = capR + 0.75;

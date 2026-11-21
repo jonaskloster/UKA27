@@ -66,6 +66,45 @@ function editorApi(): Plugin {
   };
 }
 
+/**
+ * Tilbakemeldinger i dev uten Supabase (ui/feedback.ts): lagres som JSON + JPG i tilbakemeldinger/.
+ * Bare i dev-serveren; i bygget brukes Supabase.
+ */
+function feedbackApi(): Plugin {
+  return {
+    name: 'tilbakemelding-dev',
+    apply: 'serve',
+    configureServer(server) {
+      const dir = path.join(server.config.root, 'tilbakemeldinger');
+      server.middlewares.use('/__tilbakemelding', async (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          return res.end();
+        }
+        try {
+          const chunks: Buffer[] = [];
+          for await (const c of req) chunks.push(c as Buffer);
+          const { bilde, ...row } = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+          const base = `${stamp}-${row.type}-${String(row.id).slice(0, 8)}`;
+          await fs.mkdir(dir, { recursive: true });
+          if (typeof bilde === 'string' && bilde.startsWith('data:image/jpeg;base64,')) {
+            await fs.writeFile(path.join(dir, `${base}.jpg`), Buffer.from(bilde.split(',')[1], 'base64'));
+            row.bilde = `${base}.jpg`;
+          }
+          await fs.writeFile(path.join(dir, `${base}.json`), JSON.stringify(row, null, 2) + '\n');
+          server.config.logger.info(`tilbakemelding lagret: tilbakemeldinger/${base}.json`);
+          res.statusCode = 201;
+          res.end('{}');
+        } catch (err) {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ error: String(err) }));
+        }
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [editorApi()],
+  plugins: [editorApi(), feedbackApi()],
 });
