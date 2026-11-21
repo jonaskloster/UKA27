@@ -1592,6 +1592,7 @@ function beginJubTour() {
   if (jub.video.paused) void jub.play().catch(() => {});
 }
 function stopJub() {
+  dal.concert.setTitle(null);
   if (jubState.touring) tour.stop(camera);
   jubState.touring = false;
   controls.enabled = !cineOn;
@@ -1760,7 +1761,6 @@ function setHouseYellow(on: boolean) {
   }
   for (const [m, t] of yellowMaps) m.map = on ? t.yellow : t.orig;
 }
-/** Tilbake til vanlig modell etter historien. */
 /** Sesam-skiltene (det runde skiltet og «stedet for god mat») på begge sider av inngangen: Sesam kom i 1991. */
 let sesamFronts: THREE.Object3D[] | null = null;
 function setSesamSigns(on: boolean) {
@@ -1772,12 +1772,13 @@ function setSesamSigns(on: boolean) {
   }
   for (const f of sesamFronts) (f.userData.setSigns as (on: boolean) => void)(on);
 }
+/** Tilbake til vanlig modell etter historien. */
 function histReset() {
   hist.rise = -1;
   setGroundWithout([]);
   setTrafonEgen(true);
-  sky.group.visible = true;
   setSesamSigns(true);
+  sky.group.visible = true;
   sal.rig.teknikk.visible = true;
   if (hist.noDal) {
     hist.noDal = false;
@@ -1823,8 +1824,8 @@ function histScene(s: HistStop) {
   const aar = Number(s.year.match(/\d{4}/)?.[0] ?? 9999);
   if (LED_SKJERM) LED_SKJERM.visible = aar >= 2018;
   setEra(aar);
-  setTrafonEgen(aar >= 1995); // Samfundet kjøpte Trafon i 1995, før det står kartets hvite kloss der
   setSesamSigns(aar >= 1991); // Sesam-skiltene kom med Sesam i 1991
+  setTrafonEgen(aar >= 1995); // Samfundet kjøpte Trafon i 1995, før det står kartets hvite kloss der
   sal.rig.teknikk.visible = aar >= 1977; // Storsalen: ingen høyttalere, trosser, åttekant eller infoskjermer før 1977
   sky.group.visible = aar >= 1991; // lyskasterne på taket: ikke på de eldste stoppene (de svevde i lufta før huset sto)
   hist.noDal = aar < 2009; // festivalteltet i Dødens dal kom i 2009
@@ -1929,6 +1930,7 @@ function histScene(s: HistStop) {
       if (mode !== 'ute') setMode('ute');
       setPlace('dodensdal');
       setConcert(true, false);
+      dal.concert.setTitle('100 ÅR'); // skjermene i teltet: UKA-logoen med «100 ÅR» under
       flyTo(new THREE.Vector3(samfTop.x - 120, 38, samfTop.z - 150), new THREE.Vector3(samfTop.x, 42, samfTop.z));
       startJub();
       break;
@@ -2290,7 +2292,9 @@ function frame() {
   if (walk.active) {
     walk.update(dt);
     walk.target(controls.target); // blikkpunktet følger med (salen eller Rundhallen, se lookingUnder)
-  } else if (!cineOn && !tourOn && !film.active) controls.update();
+  } else if (!cineOn && !tourOn && !jubState.touring && !film.active) controls.update();
+  // (dronen i UKA 100 år styrer kameraet selv: OrbitControls ville løftet det over blikkpunktet, ut av
+  // porten og opp gjennom gavlduken)
   // tåka følger hvor langt ut kameraet er, så kanten av kartet alltid forsvinner, men nærbildet er klart
   if (scene.fog instanceof THREE.Fog && mode === 'ute') {
     const dist = camera.position.distanceTo(controls.target);

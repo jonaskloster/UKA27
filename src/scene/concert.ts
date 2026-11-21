@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { beamGeometry, beamMaterial, instancedBeamMaterial, type TentClip } from './beams';
-import visualUrl from '../assets/led-visual.png';
 import ukaLogoUrl from '../assets/uka-logo.png';
 
 /*
@@ -16,8 +15,8 @@ import ukaLogoUrl from '../assets/uka-logo.png';
  *    lyset gir, og hver frase bruker bare noen av lampegruppene (aldri alle samtidig). Rolig: få lamper, sakte
  *    bevegelser, dypt blått, ingen blinking. Oppbygging: blinking som blir stadig tettere. Dropp: strobe,
  *    blindere og raske bevegelser. Få farger: ett fargeskjema per del. Laserne går alltid alene.
- *  - Røyk langs scenekanten (sprites), og visuals på LED-veggen og sideskjermene som veksler mellom
- *    bildet (rullende), UKA 27 og et spektrum, og pulserer på slagene.
+ *  - Røyk langs scenekanten (sprites), og UKA-logoen på LED-veggen og sideskjermene, som pulserer på
+ *    slagene (med en tekst under når det er satt, f.eks. «100 ÅR» i historien).
  *
  * Ingen nye lyskilder (antallet lys holdes fast, så ingen skyggeleggere kompileres på nytt): alt lys her
  * er additivt eller selvlysende. Koordinater er teltets egne (x mot scenen, z på tvers).
@@ -816,8 +815,7 @@ export function buildConcert(site: ConcertSite) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
-  const img = new Image();
-  img.src = visualUrl;
+  let title: string | null = null; // tekst under logoen (setTitle)
   // UKA-logoen (røde bokstaver på hvitt) beskåret og gjort om til lysende rødt på gjennomsiktig
   let logo: HTMLCanvasElement | null = null;
   const logoImg = new Image();
@@ -845,36 +843,25 @@ export function buildConcert(site: ConcertSite) {
   logoImg.src = ukaLogoUrl;
   const saved = site.leds.map((m) => ({ m, map: m.map, ei: m.emissiveIntensity }));
   let drawn = -1;
-  const drawVisual = (beat: number, kick: number, color: THREE.Color) => {
-    const sec = Math.floor(beat / SECTION);
-    const mode = sec % 3;
+  const drawVisual = (_beat: number, kick: number, color: THREE.Color) => {
     const css = `#${color.getHexString()}`;
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, 256, 144);
-    if (mode === 0 && img.complete && img.naturalWidth) {
-      // bildet ruller sidelengs
-      const w = 256;
-      const off = ((beat * 6) % w + w) % w;
-      ctx.drawImage(img, -off, 0, w, 144);
-      ctx.drawImage(img, w - off, 0, w, 144);
-    } else if (mode === 1) {
-      // UKA-logoen, som pulserer på slagene
-      if (logo) {
-        const s = 1 + 0.08 * kick;
-        const w = 200 * s;
-        const h = (w * logo.height) / logo.width;
-        ctx.drawImage(logo, 128 - w / 2, 72 - h / 2, w, h);
-      }
-    } else {
-      // spektrum
-      const n = 24;
-      for (let k = 0; k < n; k++) {
-        const v = 0.25 + 0.75 * Math.abs(Math.sin(beat * 1.7 + k * 0.9) * Math.sin(beat * 0.45 + k * 0.37));
-        const h = 10 + v * 120 * (0.6 + 0.4 * kick);
-        ctx.fillStyle = k % 2 ? css : '#ffffff';
-        ctx.fillRect(4 + k * 10.5, 140 - h, 8, h);
-      }
+    // UKA-logoen, som pulserer på slagene (og en tekst under, når den er satt)
+    if (logo) {
+      const sc = 1 + 0.08 * kick;
+      const w = (title ? 170 : 200) * sc;
+      const h = (w * logo.height) / logo.width;
+      const cy = title ? 54 : 72;
+      ctx.drawImage(logo, 128 - w / 2, cy - h / 2, w, h);
+    }
+    if (title) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.round(30 * (1 + 0.05 * kick))}px system-ui, -apple-system, Helvetica, Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(title, 128, 110);
     }
     // farget blink på slaget
     ctx.globalAlpha = 0.25 * kick;
@@ -1022,8 +1009,16 @@ export function buildConcert(site: ConcertSite) {
     ctx.fillRect(0, 0, 256, 144);
     if (logo && k > 0) {
       ctx.globalAlpha = k;
-      const h = (200 * logo.height) / logo.width;
-      ctx.drawImage(logo, 28, 72 - h / 2, 200, h);
+      const w = title ? 170 : 200;
+      const h = (w * logo.height) / logo.width;
+      ctx.drawImage(logo, 128 - w / 2, (title ? 54 : 72) - h / 2, w, h);
+      if (title) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 30px system-ui, -apple-system, Helvetica, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(title, 128, 110);
+      }
       ctx.globalAlpha = 1;
     }
     tex.needsUpdate = true;
@@ -1083,6 +1078,11 @@ export function buildConcert(site: ConcertSite) {
     /** Det som drev showet sist (takt, dropp, laser): brukes av cinematic-kameraet. */
     get drive() {
       return current;
+    },
+    /** Tekst under UKA-logoen på skjermene (f.eks. «100 ÅR»), eller null for bare logoen. */
+    setTitle(t: string | null) {
+      title = t;
+      drawn = -1;
     },
     /** Video på skjermene (eller null for de tegnede visualsene). */
     setScreen(t: THREE.Texture | null) {
