@@ -155,7 +155,11 @@ export function sesamFront(r: number, floorY: number): THREE.Group {
   const fy0 = OPEN_Y1 - 0.5;
   const fasciaTex = fasciaTexture(OPEN_W, 0.5);
   const fasciaFront = glow(new THREE.MeshStandardMaterial({ map: fasciaTex, emissive: 0xffffff, emissiveMap: fasciaTex, roughness: 0.5 }), 0.12, 0.9);
-  add(new THREE.BoxGeometry(OPEN_W, 0.5, 0.2), [red, red, red, red, fasciaFront, red], 0, (fy0 + OPEN_Y1) / 2, 0.0);
+  const fascia = add(new THREE.BoxGeometry(OPEN_W, 0.5, 0.2), [red, red, red, red, fasciaFront, red], 0, (fy0 + OPEN_Y1) / 2, 0.0);
+  // før Sesam (historien, før 1991): et enkelt bånd i samme stein som omrammingen i stedet for skiltene
+  const plain = add(new THREE.BoxGeometry(OPEN_W, 0.5, 0.2), stone, 0, (fy0 + OPEN_Y1) / 2, -0.02);
+  plain.visible = false;
+  const signs: THREE.Object3D[] = [fascia];
 
   // ---------- rundt «sesam»-skilt oppe til venstre ----------
   {
@@ -168,7 +172,13 @@ export function sesamFront(r: number, floorY: number): THREE.Group {
     const face = new THREE.Mesh(new THREE.CircleGeometry(R, 48), glow(new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, roughness: 0.4 }), 0.15, 1.0));
     face.position.set(x, y, 0.215);
     G.add(face);
+    signs.push(body, face);
   }
+  /** Skiltene på (vanlig) eller av (historien, før Sesam kom i 1991). */
+  G.userData.setSigns = (on: boolean) => {
+    for (const o of signs) o.visible = on;
+    plain.visible = !on;
+  };
 
   // ---------- svart aluminiumsfront (inne i smygen) ----------
   const zf = -0.2;

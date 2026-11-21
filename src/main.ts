@@ -1761,11 +1761,23 @@ function setHouseYellow(on: boolean) {
   for (const [m, t] of yellowMaps) m.map = on ? t.yellow : t.orig;
 }
 /** Tilbake til vanlig modell etter historien. */
+/** Sesam-skiltene (det runde skiltet og «stedet for god mat») på begge sider av inngangen: Sesam kom i 1991. */
+let sesamFronts: THREE.Object3D[] | null = null;
+function setSesamSigns(on: boolean) {
+  if (!sesamFronts) {
+    sesamFronts = [];
+    exterior.building.traverse((o) => {
+      if (o.name === 'sesam' && o.userData.setSigns) sesamFronts!.push(o);
+    });
+  }
+  for (const f of sesamFronts) (f.userData.setSigns as (on: boolean) => void)(on);
+}
 function histReset() {
   hist.rise = -1;
   setGroundWithout([]);
   setTrafonEgen(true);
   sky.group.visible = true;
+  setSesamSigns(true);
   sal.rig.teknikk.visible = true;
   if (hist.noDal) {
     hist.noDal = false;
@@ -1812,6 +1824,7 @@ function histScene(s: HistStop) {
   if (LED_SKJERM) LED_SKJERM.visible = aar >= 2018;
   setEra(aar);
   setTrafonEgen(aar >= 1995); // Samfundet kjøpte Trafon i 1995, før det står kartets hvite kloss der
+  setSesamSigns(aar >= 1991); // Sesam-skiltene kom med Sesam i 1991
   sal.rig.teknikk.visible = aar >= 1977; // Storsalen: ingen høyttalere, trosser, åttekant eller infoskjermer før 1977
   sky.group.visible = aar >= 1991; // lyskasterne på taket: ikke på de eldste stoppene (de svevde i lufta før huset sto)
   hist.noDal = aar < 2009; // festivalteltet i Dødens dal kom i 2009
