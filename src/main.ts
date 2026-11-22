@@ -598,11 +598,13 @@ cineBack.innerHTML = '▶ Tilbake til showet';
 cineBack.title = 'Konsertkameraet klipper mellom vinkler i takt med musikken';
 cineBack.onclick = (e) => {
   e.stopPropagation();
-  setCinematic(true);
+  if (droneAvbrutt()) resumeTour(); // avbrutt på vei inn: tilbake til droneshotten
+  else setCinematic(true);
 };
 document.body.appendChild(cineBack);
+/** Sjekkes hver frame: ikke under introene (omvisningen, dronen i UKA 100 år, filmen), bare når man har tatt over selv. */
 function visCineBack() {
-  cineBack.classList.toggle('on', concertOn && !cineOn && !tourOn && place === 'dodensdal');
+  cineBack.classList.toggle('on', concertOn && !cineOn && !tourOn && !jubState.touring && !film.active && place === 'dodensdal');
 }
 function setCinematic(on: boolean) {
   on = on && (concertOn || salConcertOn);
@@ -616,10 +618,9 @@ function setCinematic(on: boolean) {
     cine.start(f.d?.beat ?? 0, camera);
   }
   ui.setCinematic(on);
-  visCineBack();
 }
 renderer.domElement.addEventListener('pointerdown', () => {
-  if (tourOn) stopTour();
+  if (tourOn) stopTour(true);
   if (cineOn) setCinematic(false);
 });
 function concertView(i: number) {
@@ -845,16 +846,34 @@ async function startTour() {
   dal.concert.setScreen(movie.texture);
   await movie.play().catch(() => {});
 }
-function stopTour() {
+/** Brukeren tok over kameraet under omvisningen (klikk/Escape), og dronen var ennå ikke inne i teltet. */
+let tourAvbrutt = false;
+/** `byUser`: avbrutt ved å ta over kameraet; da kan «Tilbake til showet» gjenoppta dronen (resumeTour). */
+function stopTour(byUser = false) {
+  tourAvbrutt = byUser && tourOn;
   if (!tourOn) return;
   tourOn = false;
   tour.stop(camera);
   controls.enabled = !cineOn;
   ui.setTour(false);
-  visCineBack();
+}
+/** Dronen kan gjenopptas: avbrutt av brukeren, og videoen (som turen følger) har ikke nådd inngangen i teltet. */
+function droneAvbrutt() {
+  if (!tourAvbrutt || !concertOn) return false;
+  const t = movieOn && movie.loaded ? movie.video.currentTime : tour.time;
+  return t < tour.entry - 1;
+}
+/** Tilbake til droneshotten: turens klokke hopper til videoens tid (tour.update), så dronen er der musikken er. */
+function resumeTour() {
+  tourAvbrutt = false;
+  setCinematic(false);
+  tourOn = true;
+  fly.active = false;
+  controls.enabled = false;
+  ui.setTour(true);
 }
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && tourOn) stopTour();
+  if (e.key === 'Escape' && tourOn) stopTour(true);
   if (e.key === 'Escape' && deskUI.open) return; // lukker lysbordet (lightDesk.ts)
   if (e.key === 'Escape' && walk.active) stopWalk();
   else if (e.key === 'Escape' && mimre.playing) mimre.stop();
@@ -876,7 +895,6 @@ function setConcert(on: boolean, view = true) {
     if (view) concertView(1);
   } else applyLook();
   ui.setConcert(place === 'dodensdal', concertOn);
-  visCineBack();
 }
 
 /** Viser et lokale i røntgen (eller lukker det valgte med null). */
@@ -2415,6 +2433,7 @@ function frame() {
     }
   }
   if (cineOn && cd) cine.update(cd, clock.elapsedTime, camera, controls.target);
+  visCineBack();
   ui.setCineFrame(cineOn || tourOn || film.active, cineOn && cine.heli, clock.elapsedTime + 21 * 3600);
   ui.setShot(cineOn && visning.current !== 'opplev' ? `${cine.number} · ${cine.name}` : null); // kameranummeret er for oss, ikke i Opplev UKA
   ui.setVideoTime(videoTimer && movieOn && visning.current !== 'opplev' ? movie.video.currentTime : null);
