@@ -225,8 +225,8 @@ export function createNaringsliv(opts: Opts) {
     return `
       <div class="nl-cover">
         <div class="nl-cover-logo">${UKA_LOGO}</div>
-        <p class="nl-cover-title">Næringsliv<br>Synlighet under UKA-27</p>
-        <p class="nl-lead">Fra en håndmalt plakat til et helt lokale: her er stedene der dere kan møte gjestene under Norges største studentfestival, og hvor de ligger.</p>
+        <p class="nl-cover-title">Synlighet under UKA-27</p>
+        <p class="nl-lead">Fra plakater til hele konseptlokaler. Vi gir bedriften deres muligheten til å bli sett, husket og opplevd under UKA-27.</p>
         <div class="nl-stats">
           <div><b>84 000</b><span>solgte billetter under UKA-25</span></div>
           <div><b>2 000</b><span>frivillige studenter</span></div>
