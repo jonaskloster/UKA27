@@ -176,7 +176,14 @@ export function createVisning(opts: Opts) {
   );
 
   /** Bytter visning. Næringsliv åpner prospektet på forsiden. */
+  // delingslenke ?visning=naringsliv&kun=1: bare prospektet, uten vei videre til resten av siden
+  const kun = (() => {
+    const q = new URLSearchParams(location.search);
+    return q.get('kun') === '1' && (q.get('visning') === 'naringsliv' || q.get('visning') === 'partner');
+  })();
+  document.body.classList.toggle('nl-kun', kun);
   function set(v: Visning) {
+    if (kun && v !== 'naringsliv') return; // låst lenke: bli i Næringsliv
     const was = current;
     current = v;
     op.classList.toggle('hidden', v !== 'opplev');

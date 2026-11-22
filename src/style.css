@@ -878,3 +878,6 @@ body.opplev-on .side, body.opplev-on .menu-pill, body.opplev-on .info, body.oppl
 .hist-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .hist-link { display: inline-block; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35); color: #fff; text-decoration: none; font-size: 14px; }
 .hist-link:hover { background: rgba(255, 255, 255, 0.12); }
+
+/* delingslenke ?visning=naringsliv&kun=1: ingen Avslutt */
+.nl-kun [data-nl='exit'] { display: none; }
