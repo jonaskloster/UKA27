@@ -47,8 +47,6 @@ interface UIOptions {
   venues: VenueItem[];
   onPlace(p: PlaceId): void;
   onVenue(id: string | null): void;
-  /** «Ny visning»: startsiden med inngangene Opplev UKA, Næringsliv og Backstage. */
-  onNyVisning(): void;
   /** Næringsliv: prospektet for bedrifter (ui/naringsliv.ts). */
   onNaringsliv(): void;
   /** Et synlighetssted er valgt i lista (eller kortet lukkes med null). */
@@ -172,7 +170,6 @@ export function createUI(opts: UIOptions) {
         <b>Dødens dal</b><span>Konserttelt · 6&nbsp;400 plasser</span>
       </button>
     </nav>
-    <button class="ny-visning" data-ny-visning><b>✦ Ny visning</b><span>Opplev UKA · Næringsliv · Backstage</span></button>
     <button class="nl-open" data-naringsliv><b>Næringsliv</b><span>Prospektet: fem måter å bli synlig på under UKA</span></button>
     <div class="tour-row">
       <button class="tour-btn" data-tour><b><i>▶</i>Veien til Dødens dal</b></button>
@@ -306,7 +303,6 @@ export function createUI(opts: UIOptions) {
     b.onpointerenter = () => opts.onVenueHover(b.dataset.venue!);
     b.onpointerleave = () => opts.onVenueHover(null);
   });
-  side.querySelector<HTMLButtonElement>('[data-ny-visning]')!.onclick = () => opts.onNyVisning();
   side.querySelector<HTMLButtonElement>('[data-naringsliv]')!.onclick = () => opts.onNaringsliv();
   side.querySelectorAll<HTMLButtonElement>('[data-syn]').forEach((b) => {
     b.onclick = () => opts.onSyn(b.classList.contains('active') ? null : b.dataset.syn!);

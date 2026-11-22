@@ -504,9 +504,18 @@ let hoverVenue: Venue | null = null;
 const xr = { amount: 0, target: 0, reveal: 0, dir: 1 };
 const shadowFlags = new Map<THREE.Mesh, boolean>();
 
+/**
+ * Næringsliv: et sted vises tettere enn i Backstage (lavere snitt under himlingen, bare selve rommet,
+ * bygget rundt bleket mer og kameraet nærmere og mer ovenfra), så man ser rett inn i lokalet.
+ */
+let nlTight = false;
+const venueShow = (v: Venue) => (nlTight && v.def.nl?.show) || v.def.show;
+/** Snitthøyden over gulvet når lokalet er ferdig bygget opp. */
+const venueCut = (v: Venue) => (nlTight && v.def.nl?.cut !== undefined ? v.def.nl.cut : v.height + 0.6);
+
 /** Lokalets interiør og effekter over i røntgenlaget (og uten skygge fra bygget rundt). */
 function engageVenue(v: Venue) {
-  for (const name of v.def.show) {
+  for (const name of venueShow(v)) {
     const g = interiors.get(name);
     if (!g) continue;
     g.visible = true;
@@ -522,7 +531,7 @@ function engageVenue(v: Venue) {
   xrayOutline.visible = !v.def.site; // byggets omriss bare på Samfundet
 }
 function releaseVenue(v: Venue) {
-  for (const name of v.def.show) {
+  for (const name of new Set([...v.def.show, ...(v.def.nl?.show ?? [])])) {
     const g = interiors.get(name);
     if (g) toLayer(g, 0);
   }
@@ -532,12 +541,16 @@ function releaseVenue(v: Venue) {
   xrayOutline.visible = false;
 }
 
+const NL_EL = 52;
+const NL_DIST: [number, number] = [1.0, 14];
 function venueView(v: Venue) {
   const target = v.center.clone().setY(v.floor + v.height * 0.4);
   const az = THREE.MathUtils.degToRad(v.def.view?.az ?? 215);
-  const el = THREE.MathUtils.degToRad(v.def.view?.el ?? 36);
+  const el = THREE.MathUtils.degToRad(nlTight ? Math.max(NL_EL, v.def.view?.el ?? 36) : v.def.view?.el ?? 36);
   const dir = new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
-  return { pos: target.clone().add(dir.multiplyScalar(Math.max(28, Math.min(95, v.diag * 1.15 + 18)))), target };
+  const dist = nlTight ? Math.max(20, Math.min(70, v.diag * NL_DIST[0] + NL_DIST[1])) : Math.max(28, Math.min(95, v.diag * 1.15 + 18));
+  if (nlTight) target.setY(v.floor + Math.min(v.height, venueCut(v)) * 0.3);
+  return { pos: target.clone().add(dir.multiplyScalar(dist)), target };
 }
 
 // --- Steder: Samfundet og Dødens dal ------------------------------------------
@@ -993,7 +1006,7 @@ function renderFrame() {
   renderer.render(scene, camera);
   renderer.autoClear = false;
   overlayMat.color.set(night ? 0x101a2c : 0xe6ebee);
-  overlayMat.opacity = 0.64 * xr.amount;
+  overlayMat.opacity = (nlTight ? 0.8 : 0.64) * xr.amount;
   renderer.render(overlayScene, overlayCam);
   renderer.clearDepth();
   const bg = scene.background;
@@ -1002,7 +1015,7 @@ function renderFrame() {
   renderer.shadowMap.autoUpdate = false;
   // lokalet bygges opp nedenfra: klippeplanet og skanneplanet stiger fra gulvet til taket
   const e = xr.reveal < 0.5 ? 4 * xr.reveal ** 3 : 1 - (-2 * xr.reveal + 2) ** 3 / 2;
-  const ry = v.floor - 0.05 + e * (v.height + 0.6);
+  const ry = v.floor - 0.05 + e * (venueCut(v) + 0.05);
   setClipY(ry); // ferdig bygget: klippes på romhøyden, så himlinger og tak ikke skjuler lokalet
   v.scan.position.y = ry;
   v.scan.visible = xr.reveal > 0.001 && xr.reveal < 0.999;
@@ -1352,7 +1365,6 @@ const ui = createUI({
   },
   onVenue: focusVenue,
   onSyn: focusSyn,
-  onNyVisning: () => visning.set('start'),
   onNaringsliv: () => visning.set('naringsliv'),
   onVenueHover: setHoverVenue,
   onVenueEnter() {
@@ -1463,12 +1475,13 @@ renderer.domElement.addEventListener('pointerup', (ev) => {
   }
 });
 
-// --- Ny visning: startsiden og Næringsliv (ui/visning.ts, ui/naringsliv.ts) -----------
+// --- Næringsliv (ui/visning.ts, ui/naringsliv.ts) -----------
 // Dagens meny er Backstage. I Næringsliv står prospektet i fokus, og modellen illustrerer siden som er åpen:
 // forsiden og innholdet viser huset som snurrer sakte, et kapittel lyser opp alle stedene sine gjennom bygget
 // (Dødens dal vises utenfra), og et valgt sted vises i røntgen eller fra kameravinkelen i Dødens dal.
 function nlView(v: NlView) {
   if (tourOn) stopTour();
+  nlTight = v.kind === 'produkt';
   ui.showSyn(null);
   if (v.kind === 'produkt') {
     setVenueGlow([]);
@@ -1930,13 +1943,13 @@ function histScene(s: HistStop) {
   sky.group.visible = aar >= 1991; // lyskasterne på taket: ikke på de eldste stoppene (de svevde i lufta før huset sto)
   hist.noDal = aar < 2009; // festivalteltet i Dødens dal kom i 2009
   applyVisibility();
-  hist.blackout = s.scene === 'krig'; // mørklagt under krigen (setLook nederst)
+  hist.blackout = s.scene === 'krig' || s.scene === 'krig-sal'; // mørklagt under krigen (setLook nederst)
   if (hist.blackout) lysbord.setPreset('krig'); // Storsalen står mørk og trist under krigen
   const ute = () => {
     if (mode !== 'ute') setMode('ute');
     setPlace('samfundet');
   };
-  const night = s.scene === 'krig' || s.scene === 'kveld' || s.scene === 'dal' || s.scene === 'jubileum';
+  const night = s.scene === 'krig' || s.scene === 'krig-sal' || s.scene === 'kveld' || s.scene === 'dal' || s.scene === 'jubileum';
   switch (s.scene) {
     case 'byen':
       // 1910: høyt over byen, med Gløshaugen (hovedbygningen til NTH) midt i bildet
@@ -1989,6 +2002,8 @@ function histScene(s: HistStop) {
       // fra gata foran inngangen, med blikket opp mot toppen der flagget heises
       flyTo(new THREE.Vector3(4, terrainHeight(4, -66) + 3, -66), new THREE.Vector3(1, 17, 8));
       hoistFlag(true); // 17. mai 1945: flagget til topps
+      controls.autoRotate = true; // kameraet panorerer rolig rundt huset
+      controls.autoRotateSpeed = 0.3;
       break;
     case 'gul':
       goOutStation(outStation('Elgeseter gate')); // samme vinkel som postkortet
@@ -2020,6 +2035,11 @@ function histScene(s: HistStop) {
       setMode('storsalen');
       goStation(sal.stations.findIndex((x) => x.name === 'Gulvet'));
       break;
+    case 'krig-sal':
+      // krigsårene inne: Storsalen mørklagt (lysbord-preset 'krig')
+      setMode('storsalen');
+      goStation(sal.stations.findIndex((x) => x.name === 'Galleriet'));
+      break;
     case 'sal-galleri':
       setMode('storsalen');
       goStation(sal.stations.findIndex((x) => x.name === 'Galleriet'));
@@ -2042,7 +2062,7 @@ function histScene(s: HistStop) {
       break;
   }
   setLook(night);
-  if (s.scene === 'krig') sky.setOn(false, true); // mørkt hus, ingen skybeams (snu dem av med en gang)
+  if (s.scene === 'krig' || s.scene === 'krig-sal') sky.setOn(false, true); // mørkt hus, ingen skybeams (snu dem av med en gang)
   resize(); // kameraet sentreres ved siden av kortet
 }
 
@@ -2051,6 +2071,7 @@ const visning = createVisning({
   onNlHover: nlHover,
   hasVenue: (id) => venues.has(id),
   onPresentEnd() {
+    nlTight = false;
     ui.showSyn(null);
     setVenueGlow([]);
     setHoverVenue(null);

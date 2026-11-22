@@ -44,8 +44,8 @@ export const NL_CHAPTERS: NlChapter[] = [
     id: 'dagens',
     nr: '01',
     title: 'Dagens Bedrift',
-    lead: 'En hel dag i søkelyset på campus',
-    text: 'Mye mer enn en vanlig bedriftspresentasjon. Dere bestemmer innholdet, og UKA stiller med egne folk som planlegger og gjennomfører dagen sammen med dere. Gjennom samarbeidet med linjeforeningene blir dere dagens hovedaktør på campus.',
+    lead: 'En hel dag i søkelyset',
+    text: 'Mye mer enn en vanlig bedriftspresentasjon. Dere bestemmer innholdet, og UKA stiller med egne folk som planlegger og gjennomfører dagen sammen med dere.',
     color: 0xe8202f,
     photo: 'dagens-bedrift.jpg',
     tags: ['Presentasjoner', 'Stands', 'Kurs', 'Speedintervjuer', 'Konserter', 'Måltider'],
@@ -66,7 +66,7 @@ export const NL_CHAPTERS: NlChapter[] = [
     nr: '03',
     title: 'Veggmalerier',
     lead: 'Synlig der folk går',
-    text: 'Seks vegger i trappene og rotundene, der gjestene går forbi hele kvelden gjennom alle de tre ukene. Maleriene lages for akkurat det stedet.',
+    text: 'Sju vegger i trappene og rotundene, der gjestene går forbi hele kvelden gjennom alle de tre ukene. Maleriene lages for akkurat det stedet.',
     color: 0x3d9aa6,
     photo: 'veggmaleri-origo.jpg',
     items: pick((d) => d.group === 'vegg'),
@@ -134,6 +134,7 @@ export function createNaringsliv(opts: Opts) {
         <button data-nl="prev" aria-label="Forrige">‹</button>
         <button data-nl="next" aria-label="Neste">›</button>
       </footer>
+      <button class="nl-resize" aria-label="Endre bredden på prospektet" title="Dra for å endre bredden (dobbeltklikk: standard, eller + og −)"></button>
     </section>
     <div class="nl-tools">
       <button data-nl="fs" title="Fullskjerm (F)">⛶</button>
@@ -148,6 +149,70 @@ export function createNaringsliv(opts: Opts) {
   page.addEventListener('transitionend', (e) => {
     if (e.target === page && e.propertyName === 'width') window.dispatchEvent(new Event('resize'));
   });
+
+  // ---------- bredden: prospektet kan gjøres bredere eller smalere (huskes i nettleseren) ----------
+  // scale er bredden som andel av vinduet på de vanlige sidene; et åpent sted (kortet) er PROD_RATIO så bredt
+  const PROD_RATIO = 0.68;
+  const SCALE_KEY = 'nl-bredde';
+  let scale: number | null = null;
+  try {
+    const v = Number(localStorage.getItem(SCALE_KEY));
+    if (v >= 0.25 && v <= 0.95) scale = v;
+  } catch {}
+  function setScale(f: number | null, save = true) {
+    scale = f === null ? null : Math.min(0.95, Math.max(0.25, f));
+    if (scale === null) {
+      root.style.removeProperty('--nl-w');
+      root.style.removeProperty('--nl-wp');
+    } else {
+      root.style.setProperty('--nl-w', `${(scale * 100).toFixed(2)}vw`);
+      root.style.setProperty('--nl-wp', `${(scale * PROD_RATIO * 100).toFixed(2)}vw`);
+    }
+    if (save)
+      try {
+        if (scale === null) localStorage.removeItem(SCALE_KEY);
+        else localStorage.setItem(SCALE_KEY, scale.toFixed(3));
+      } catch {}
+  }
+  setScale(scale, false);
+  /** Bredden nå som andel av vinduet (regnet om til de vanlige sidene når et sted er åpent). */
+  const curScale = () => page.offsetWidth / innerWidth / (page.dataset.kind === 'produkt' ? PROD_RATIO : 1);
+  let resizeQueued = false;
+  const recenter = () => {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => {
+      resizeQueued = false;
+      window.dispatchEvent(new Event('resize'));
+    });
+  };
+  const handle = root.querySelector<HTMLButtonElement>('.nl-resize')!;
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    page.classList.add('resizing');
+    const ratio = page.dataset.kind === 'produkt' ? PROD_RATIO : 1;
+    const move = (ev: PointerEvent) => {
+      setScale((ev.clientX - page.offsetLeft) / innerWidth / ratio, false);
+      recenter();
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      page.classList.remove('resizing');
+      setScale(scale);
+      recenter();
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  });
+  handle.addEventListener('dblclick', () => {
+    setScale(null);
+    recenter();
+  });
+  const nudge = (d: number) => setScale((scale ?? curScale()) + d); // bredden animeres, og transitionend sentrerer kameraet
 
   let pi = 0; // siden i PAGES
   let prod: string | null = null; // stedet som er åpnet (kortet), ellers null
@@ -173,7 +238,7 @@ export function createNaringsliv(opts: Opts) {
   }
   function innholdHtml() {
     return `
-      <h2 class="nl-h">Fem måter å bli synlig på</h2>
+      <h2 class="nl-h">Gjør deres merkevare til en del av UKA</h2>
       <div class="nl-toc">
         ${NL_CHAPTERS.map(
           (c, ci) => `
@@ -203,6 +268,7 @@ export function createNaringsliv(opts: Opts) {
   function kapittelHtml(c: NlChapter) {
     const single = c.items.length === 1 ? c.items[0] : null;
     return `
+      <button class="nl-back" data-nl="innhold">← Innhold</button>
       <h2 class="nl-h">${esc(c.lead)}</h2>
       <p class="nl-text">${esc(c.text)}</p>
       ${c.tags ? `<p class="nl-sub">Dagen kan fylles med</p><ul class="nl-tags">${c.tags.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -365,6 +431,8 @@ export function createNaringsliv(opts: Opts) {
       else if (e.key === 'Home') goPage(0);
       else if (e.key === 'End') goPage(PAGES.length - 1);
       else if (e.key === 'f' || e.key === 'F') toggleFs();
+      else if (e.key === '+' || e.key === '=') nudge(0.05);
+      else if (e.key === '-' || e.key === '−') nudge(-0.05);
       else if (e.key === 'Escape') {
         if (document.fullscreenElement) return false; // nettleseren går ut av fullskjerm først
         if (prod) goPage(pi);

@@ -5,10 +5,8 @@ import { createHistorie } from './historie';
 import type { HistStop } from '../data/historie';
 
 /*
- * «Ny visning»: det nye rammeverket ved siden av dagens meny (som er Backstage).
+ * Visningene: Opplev UKA, Næringsliv og Backstage (dagens meny med alt: konserter, lysbord, revyer …).
  *
- *  - Startsiden: tre innganger. Opplev UKA (for alle, kommer), Næringsliv (salgsarbeidet) og Backstage
- *    (dagens meny med alt: konserter, lysbord, revyer …).
  *  - Næringsliv: prospektet for bedrifter (ui/naringsliv.ts). Prospektet står i fokus, og modellen viser
  *    hvor stedene er. Brukes i møter (piltastene) og kan deles som lenke.
  *
@@ -16,11 +14,11 @@ import type { HistStop } from '../data/historie';
  *    Dødens dal» (omvisningen) og etter hvert Opplev Samfundet og Historien til UKA.
  *
  * Opplev UKA er det man ser når siden åpnes (uten parameter). Nederst i menyen går en knapp til
- * utviklermenyen (Backstage). Adressen følger visningen (?visning=backstage, ?visning=start eller
+ * utviklermenyen (Backstage). Adressen følger visningen (?visning=backstage eller
  * ?visning=naringsliv), så riktig inngang kan deles som lenke.
  */
 
-export type Visning = 'start' | 'opplev' | 'naringsliv' | 'backstage';
+export type Visning = 'opplev' | 'naringsliv' | 'backstage';
 
 const UKA_LOGO =
   '<svg viewBox="0 0 2000 561" role="img" aria-label="UKA"><path d="M0 0H244V250A30 30 0 0 0 304 250V0H549V280A274.5 274.5 0 0 1 0 280Z"/><path d="M609 0H855V185L968 0H1229L1062 280L1229 561H968L855 376V561H609Z"/><path d="M1454 0H1805L2000 561H1724L1629 282L1535 561H1259Z"/></svg>';
@@ -53,37 +51,6 @@ export interface FilmOverlay {
 }
 
 export function createVisning(opts: Opts) {
-  // ---------- startsiden ----------
-  const start = document.createElement('div');
-  start.className = 'velkommen hidden';
-  start.innerHTML = `
-    <div class="vk-inner">
-      <div class="vk-logo">${UKA_LOGO}</div>
-      <p class="vk-tag">UKA-27 · Trondheim</p>
-      <h1>Hva vil du se?</h1>
-      <div class="vk-cards">
-        <article class="vk-card">
-          <span class="vk-ico" aria-hidden="true">🎪</span>
-          <h2>Opplev UKA</h2>
-          <p>Hva UKA er, en tur gjennom Samfundet og veien til Dødens dal. For alle som vil bli kjent med UKA.</p>
-          <div class="vk-actions"><button class="primary" data-go="opplev">Opplev UKA</button></div>
-        </article>
-        <article class="vk-card">
-          <span class="vk-ico" aria-hidden="true">🤝</span>
-          <h2>Næringsliv</h2>
-          <p>Prospektet for bedrifter: fem måter å bli synlig på under UKA, med stedene vist i modellen.</p>
-          <div class="vk-actions"><button class="primary" data-go="naringsliv">Åpne prospektet</button></div>
-        </article>
-        <article class="vk-card">
-          <span class="vk-ico" aria-hidden="true">🎛️</span>
-          <h2>Backstage</h2>
-          <p>Hele verktøykassa: konserter med pyro, lysbordet, revyene, gåmodus, snitt gjennom bygget og mer.</p>
-          <div class="vk-actions"><button data-go="backstage">Åpne Backstage</button></div>
-        </article>
-      </div>
-    </div>`;
-  document.body.appendChild(start);
-
   // ---------- Opplev UKA ----------
   const op = document.createElement('div');
   op.className = 'opplev hidden';
@@ -173,7 +140,7 @@ export function createVisning(opts: Opts) {
   // ---------- Næringsliv (prospektet) ----------
   let current: Visning = 'backstage';
   let booted = false; // første set() kommer fra adressen når siden lastes
-  let nlFrom: Visning = 'start'; // der Næringsliv ble åpnet fra (Avslutt går tilbake dit)
+  let nlFrom: Visning = 'opplev'; // der Næringsliv ble åpnet fra (Avslutt går tilbake dit)
   const listeners: ((v: Visning) => void)[] = [];
   const nl = createNaringsliv({
     onView: (v) => opts.onNlView(v),
@@ -208,17 +175,13 @@ export function createVisning(opts: Opts) {
     true,
   );
 
-  start.querySelectorAll<HTMLButtonElement>('[data-go]').forEach((b) => (b.onclick = () => set(b.dataset.go as Visning)));
-
   /** Bytter visning. Næringsliv åpner prospektet på forsiden. */
   function set(v: Visning) {
     const was = current;
     current = v;
-    start.classList.toggle('hidden', v !== 'start');
     op.classList.toggle('hidden', v !== 'opplev');
     if (v !== 'opplev' && opState === 'historie') setOp('menu');
     document.body.classList.toggle('presenting', v === 'naringsliv');
-    document.body.classList.toggle('velkommen-on', v === 'start');
     document.body.classList.toggle('opplev-on', v === 'opplev');
     if (was === 'naringsliv' && v !== 'naringsliv') {
       nl.close();
@@ -230,7 +193,7 @@ export function createVisning(opts: Opts) {
       opts.onOpplevHome();
     }
     if (v === 'naringsliv' && was !== 'naringsliv') {
-      nlFrom = booted && was === 'backstage' ? 'backstage' : 'start';
+      nlFrom = booted && was === 'backstage' ? 'backstage' : 'opplev';
       nl.open();
     }
     booted = true;
@@ -246,11 +209,11 @@ export function createVisning(opts: Opts) {
     get current() {
       return current;
     },
-    /** Visningen i adressen når siden åpnes: Opplev UKA uten parameter, ellers ?visning=backstage, start eller naringsliv. */
+    /** Visningen i adressen når siden åpnes: Opplev UKA uten parameter, ellers ?visning=backstage eller naringsliv. */
     fromUrl(): Visning {
       const v = new URLSearchParams(location.search).get('visning');
       if (v === 'partner') return 'naringsliv'; // gamle lenker
-      return v === 'start' || v === 'naringsliv' || v === 'backstage' ? v : 'opplev';
+      return v === 'naringsliv' || v === 'backstage' ? v : 'opplev'; // ?visning=start (gamle lenker) går til Opplev UKA
     },
     onChange(f: (v: Visning) => void) {
       listeners.push(f);

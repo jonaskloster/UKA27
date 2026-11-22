@@ -43,6 +43,11 @@ export interface VenueDef {
   site?: 'dodensdal';
   /** Kapasitet (vises på kortet). */
   capacity?: number;
+  /**
+   * Næringsliv (prospektet): tettere snitt enn i Backstage, så man ser rett inn i rommet.
+   * `cut`: snitthøyden over gulvet (standard: romhøyden + 0,6 m), `show`: interiørgruppene (standard: `show`).
+   */
+  nl?: { cut?: number; show?: string[] };
 }
 
 export const KIND_LABEL: Record<VenueKind, string> = { scene: 'Scener', bar: 'Barer og servering', foaje: 'Foajeer og ganger', lager: 'Lager' };
@@ -128,6 +133,7 @@ export const VENUES: VenueDef[] = [
     show: ['rundhallen-hall', 'trappene'],
     station: 'Rundhallen',
     view: { az: 240, el: 40 },
+    nl: { cut: 3.5, show: ['rundhallen-hall'] }, // under himlingen (3,6 m); lysekronen henger over snittet
   },
   {
     id: 'bodegaen',
@@ -140,6 +146,7 @@ export const VENUES: VenueDef[] = [
     height: 3.9,
     show: ['bodegaen'],
     view: { az: 240, el: 42 },
+    nl: { cut: 3.0 }, // under ringen over dansegulvet
   },
   {
     id: 'lyche',

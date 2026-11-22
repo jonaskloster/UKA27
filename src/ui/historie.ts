@@ -37,6 +37,7 @@ export function createHistorie(opts: {
   const card = el.querySelector<HTMLElement>('.hist-card')!;
   const years = [...el.querySelectorAll<HTMLButtonElement>('[data-i]')];
   let idx = 0;
+  let sub = false; // på stoppets andre scene (HistStop.then)
   const musikk = createHistorieMusikk();
   const lydKnapp = el.querySelector<HTMLButtonElement>('.hist-lyd')!;
   const visLyd = () => {
@@ -80,6 +81,7 @@ export function createHistorie(opts: {
         <p class="hist-year">${esc(s.year)}</p>
         <h2>${esc(s.title)}</h2>
         <p>${esc(s.text)}</p>
+        ${s.link ? `<div class="hist-links">${[s.link].flat().map((l) => `<a class="hist-link" href="${l.href}" target="_blank" rel="noopener">${esc(l.label)} ↗</a>`).join('')}</div>` : ''}
         ${last ? `${sources()}<div class="hist-end"><button data-h="close" class="primary">Tilbake til Opplev UKA</button><button data-h="first">Start på nytt</button></div>` : ''}
       </div>`;
     let cur = 0;
@@ -109,16 +111,31 @@ export function createHistorie(opts: {
   function go(i: number) {
     const prev = HISTORIE[idx];
     idx = Math.max(0, Math.min(HISTORIE.length - 1, i));
+    sub = false;
     render();
     const m = histMood(HISTORIE[idx]);
     // fra UKA 100 år og videre: «Speed» fortsetter der den var i scenen i stedet for å begynne på nytt
     musikk.mood(m, prev.id === 'uka-100' && m === 'speed' ? opts.sceneMusicTime?.() ?? undefined : undefined);
     opts.onStop(HISTORIE[idx]);
   }
+  // neste/forrige går innom stoppets andre scene (then) uten å bytte kort
+  function next() {
+    const s = HISTORIE[idx];
+    if (s.then && !sub) {
+      sub = true;
+      opts.onStop({ ...s, scene: s.then });
+    } else go(idx + 1);
+  }
+  function prev() {
+    if (sub) {
+      sub = false;
+      opts.onStop(HISTORIE[idx]);
+    } else go(idx - 1);
+  }
   function act(a: string) {
     if (a === 'close') opts.onClose();
-    else if (a === 'prev') go(idx - 1);
-    else if (a === 'next') go(idx + 1);
+    else if (a === 'prev') prev();
+    else if (a === 'next') next();
     else if (a === 'first') go(0);
     else if (a === 'lyd') {
       musikk.toggle();
@@ -138,7 +155,7 @@ export function createHistorie(opts: {
       el.classList.add('hidden');
       musikk.close();
     },
-    next: () => go(idx + 1),
-    prev: () => go(idx - 1),
+    next,
+    prev,
   };
 }

@@ -23,7 +23,7 @@ export interface HistPhoto {
   source?: string;
 }
 
-export type HistScene = 'byen' | 'sentrum' | 'cirkus' | 'bygg' | 'krig' | 'frigjoring' | 'gul' | 'sal' | 'sal-galleri' | 'gate' | 'dal' | 'byggeprosjekter' | 'nybygg' | 'revy' | 'kveld' | 'sondre-side' | 'jubileum' | 'trafon';
+export type HistScene = 'byen' | 'sentrum' | 'cirkus' | 'bygg' | 'krig' | 'krig-sal' | 'frigjoring' | 'gul' | 'sal' | 'sal-galleri' | 'gate' | 'dal' | 'byggeprosjekter' | 'nybygg' | 'revy' | 'kveld' | 'sondre-side' | 'jubileum' | 'trafon';
 
 export interface HistStop {
   id: string;
@@ -31,8 +31,12 @@ export interface HistStop {
   year: string;
   title: string;
   text: string;
+  /** Valgfrie knapper med lenker under teksten */
+  link?: { label: string; href: string } | { label: string; href: string }[];
   photos: HistPhoto[];
   scene: HistScene;
+  /** Neste-pila viser først denne scenen med samme kort, før den går til neste stopp. */
+  then?: HistScene;
   /** Nybygget fantes (fra 2024). */
   nybygg?: boolean;
   /** Huset i Elgeseter gate var ikke bygget ennå (før 1929). */
@@ -82,6 +86,7 @@ export const HISTORIE: HistStop[] = [
     year: '1917',
     title: 'Den første UKA',
     text: 'Samfundet slet med økonomien, og studentene satte opp en revy for å skaffe penger. Den gikk i én uke og ga festivalen navnet: UKA. Den første revyen het Baccarat, og siden har UKA vært arrangert annethvert år.',
+    link: { label: 'Les mer om Baccarat', href: 'https://sit.samfundet.no/produksjon/353/' },
     photos: [
       { file: 'baccarat-1917.jpg', caption: 'Skuespillerne i den første UKErevyen, Baccarat, 1917', ...NTNU(HR, '94947') },
       { file: 'ko-1933.jpg', caption: 'I kø til UKA, 1933', ...NTNU('Fredrik Borchsenius', '385704') },
@@ -123,6 +128,7 @@ export const HISTORIE: HistStop[] = [
       },
     ],
     scene: 'krig',
+    then: 'krig-sal', // neste-pila: inn i den mørklagte Storsalen før mai 1945
   },
   {
     id: 'mai-1945',
@@ -145,6 +151,10 @@ export const HISTORIE: HistStop[] = [
     year: 'Høsten 1945',
     title: 'UKA er tilbake',
     text: 'Allerede høsten 1945 var UKA i gang igjen, med revyen Go-a-head. Den ble en stor suksess, både for publikum og for økonomien. Studentene bygde og malte kulissene selv, slik de fortsatt gjør.',
+    link: [
+      { label: 'Les mer om Go-a-head', href: 'https://sit.samfundet.no/produksjon/589/' },
+      { label: '▶ Se UKA i 1945 hos NRK', href: 'https://www.nrk.no/video/e9e56e2a-175f-4e72-8931-db5c11c0c5e8' },
+    ],
     photos: [
       { file: 'go-a-head-1945.jpg', caption: 'Studentene maler kulisser til Go-a-head, 1945', ...NTNU('Skjold Hilfling-Rasmussen', '128808') },
       { file: 'fandango-1947.jpg', caption: 'Revyen Fandango på scenen, UKA-47', ...NTNU('Fotogjengen ved Studentersamfundet', '360204') },
@@ -160,16 +170,18 @@ export const HISTORIE: HistStop[] = [
     scene: 'gul',
   },
   {
-    id: '1977',
-    year: '1977',
-    title: 'Manesjen i Storsalen',
-    text: 'Stripete tak og publikum helt inntil scenen. Storsalen har vært hjertet i UKA siden 1929, med revy, konserter og foredrag.',
+    id: '1989',
+    year: '1989',
+    title: 'Første kvinnelige UKEsjef',
+    // UKA- og Studentersamfundet-sidene på no.wikipedia.org (Ødegården 2017, s. 145)
+    text: 'UKA-89 fikk sin første kvinnelige UKEsjef, Netten Østberg, og halvparten av UKEstyret var kvinner. Revyen het «Jaggumæ» og ble spilt i Storsalen, slik UKErevyen hadde vært siden 1929.',
+    link: { label: 'Les mer om Jaggumæ', href: 'https://sit.samfundet.no/produksjon/109/' },
     photos: [
       {
-        file: 'storsalen-1977.jpg',
-        caption: 'Storsalen i april 1977',
-        credit: 'Foto: Fotogjengen ved Studentersamfundet / NTNU Universitetsbiblioteket · CC BY 4.0',
-        source: 'https://commons.wikimedia.org/wiki/File:Storsalen,_Studentersamfundet_1977.jpg',
+        file: 'jaggumae-1989.jpg',
+        caption: 'Plakatmotivet til UKErevyen «Jaggumæ», 1989',
+        credit: 'Kilde: Studentersamfundets Interne Teater (sit.samfundet.no)',
+        source: 'https://sit.samfundet.no/produksjon/109/',
       },
     ],
     scene: 'sal-galleri',
@@ -177,8 +189,10 @@ export const HISTORIE: HistStop[] = [
   {
     id: '1991',
     year: '1991',
-    title: 'UKA tar over byen',
-    text: 'UKA er ikke bare på huset. Med UKA-toget paraderer studentene gjennom Trondheim med hjemmelagde vogner og kostymer.',
+    title: 'Fra revy til festival',
+    // Studentersamfundet-siden på no.wikipedia.org, «1991: UKA – fra studentrevy til festival»
+    text: 'Til UKA-91 ble Storsalen for trang, og det ble reist et sirkustelt i Høgskoleparken rett utenfor Samfundet, med konserter. UKA var i ferd med å bli en festival. Samtidig gikk UKA-toget gjennom Trondheim med hjemmelagde vogner og kostymer.',
+    link: { label: 'Les mer om Bom-t-bom', href: 'https://sit.samfundet.no/produksjon/526/' },
     photos: [
       {
         file: 'ukatog-1991.jpg',
@@ -208,7 +222,8 @@ export const HISTORIE: HistStop[] = [
     id: '2009',
     year: '2009',
     title: 'Dødens dal',
-    text: 'UKA vokser ut av huset. I Dødens dal ved Gløshaugen står festivalteltet, og under UKA-09 hoppet 6 500 mennesker til Jay-Z og Franz Ferdinand.',
+    text: 'Senere flyttet de største konsertene til et enda større telt i Dødens dal ved Gløshaugen, og under UKA-09 hoppet 6 500 mennesker til Jay-Z og Franz Ferdinand.',
+    link: { label: 'Les mer om Skabaré', href: 'https://sit.samfundet.no/produksjon/328/' },
     photos: [
       { file: 'dal-oversikt.jpg', syn: true, caption: 'Dødens dal under UKA-25', credit: 'Foto: UKA' },
       { file: 'dal-bar.jpg', syn: true, caption: 'Konsert i festivalteltet, UKA-25', credit: 'Foto: UKA' },
@@ -287,6 +302,7 @@ export const HISTORIE: HistStop[] = [
     year: 'UKA-25',
     title: 'Chærrity',
     text: 'Den siste UKErevyen het Chærrity, og scenen i Storsalen ble bygd om for anledningen. Revyen spilles i over tre uker for fulle hus.',
+    link: { label: 'Les mer om Chærrity', href: 'https://sit.samfundet.no/produksjon/689/' },
     photos: [
       {
         // Levert av UKA; fotografen er ikke kjent ennå
@@ -347,7 +363,7 @@ const MOOD_AV: Record<string, HistMood> = {
   'mai-1945': 'frigjoring', '1945': 'frigjoring', // Pomp and Circumstance går videre til den første revyen høsten 1945
   'uka-100': 'stille', // scenen spiller «Speed» selv (main.ts: jub), og bakgrunnen tar over etterpå
   byggeprosjekter: 'speed', '2024': 'speed', 'uka-25': 'speed', 'uka-27': 'speed',
-  gult: 'fest', '1977': 'fest', '1991': 'fest', '1995': 'fest',
+  gult: 'fest', '1989': 'fest', '1991': 'fest', '1995': 'fest',
 };
 export const histMood = (s: HistStop): HistMood => MOOD_AV[s.id] ?? 'festival';
 export const histTrackUrl = (t: HistTrack) => `${import.meta.env.BASE_URL}historie/musikk/${t.file}`;

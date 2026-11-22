@@ -560,37 +560,13 @@ body.touring .side, body.touring .menu-pill, body.touring .info { opacity: 0; po
   .np-head { font-size: 23px; }
 }
 
-/* ---------- Ny visning: knappen i dagens meny, startsiden og Næringsliv-presentasjonen (ui/visning.ts) ---------- */
-.ny-visning { display: flex; flex-direction: column; gap: 1px; width: 100%; margin: 0 0 10px; padding: 9px 12px; text-align: left; font: inherit; border: 1.5px dashed rgba(179, 38, 30, 0.45); border-radius: 12px; background: rgba(179, 38, 30, 0.05); color: var(--red); cursor: pointer; transition: background 0.15s; }
-.ny-visning:hover { background: rgba(179, 38, 30, 0.1); }
-.ny-visning b { font-size: 14px; }
-.ny-visning span { font-size: 11.5px; color: var(--muted); }
+/* ---------- Næringsliv-knappen i dagens meny og presentasjonen (ui/visning.ts) ---------- */
 .nl-open { display: flex; flex-direction: column; gap: 1px; width: 100%; margin: -4px 0 10px; padding: 9px 12px; text-align: left; font: inherit; border: 0; border-radius: 12px; background: var(--red); color: white; cursor: pointer; transition: background 0.15s; }
 .nl-open:hover { background: #9c1f18; }
 .nl-open b { font-size: 14px; }
 .nl-open span { font-size: 11.5px; opacity: 0.85; }
 
-body.velkommen-on .side, body.velkommen-on .menu-pill, body.velkommen-on .info,
 body.presenting .side, body.presenting .menu-pill, body.presenting .info { display: none; }
-
-.velkommen { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; overflow-y: auto; padding: 32px 20px; background: rgba(244, 242, 238, 0.8); backdrop-filter: blur(10px); }
-.velkommen.hidden { display: none; }
-.vk-inner { width: min(980px, 100%); text-align: center; }
-.vk-logo svg { width: 132px; fill: #e8202f; }
-.vk-tag { margin: 6px 0 0; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: #e8202f; }
-.velkommen h1 { font-size: clamp(26px, 4vw, 38px); margin: 18px 0 26px; letter-spacing: -0.01em; }
-.vk-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; text-align: left; }
-.vk-card { position: relative; display: flex; flex-direction: column; padding: 22px 22px 20px; border-radius: 18px; background: white; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08); border: 1px solid rgba(0, 0, 0, 0.05); }
-.vk-card h2 { margin: 10px 0 6px; font-size: 21px; color: var(--ink); text-transform: none; letter-spacing: 0; }
-.vk-card p { flex: 1; margin: 0 0 16px; color: #4a4640; font-size: 14.5px; line-height: 1.5; }
-.vk-ico { font-size: 30px; line-height: 1; }
-.vk-actions button { width: 100%; font: inherit; font-size: 15px; font-weight: 600; padding: 11px 14px; border-radius: 10px; border: 1.5px solid rgba(0, 0, 0, 0.12); background: white; cursor: pointer; }
-.vk-actions button:hover { background: #f3f0ea; }
-.vk-actions button.primary { background: var(--red); border-color: var(--red); color: white; }
-.vk-actions button.primary:hover { background: #9c1f18; }
-.vk-card.soon { background: rgba(255, 255, 255, 0.6); }
-.vk-card.soon h2, .vk-card.soon p { opacity: 0.65; }
-.vk-soon { align-self: flex-start; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: 999px; background: #ece8e1; color: var(--muted); }
 
 @keyframes pres-in { from { opacity: 0; transform: translateX(12px); } }
 
@@ -599,8 +575,13 @@ body.presenting .side, body.presenting .menu-pill, body.presenting .info { displ
 .nl.hidden { display: none; }
 .nl > * { pointer-events: auto; }
 .nl button { font: inherit; color: inherit; cursor: pointer; }
-.nl-page { position: absolute; top: 18px; left: 18px; bottom: 18px; width: min(940px, 62vw); display: flex; flex-direction: column; border-radius: 14px; background: var(--uka); color: white; box-shadow: 0 24px 70px rgba(60, 10, 6, 0.35); overflow: hidden; transition: width 0.35s ease; isolation: isolate; }
+.nl-page { position: absolute; top: 18px; left: 18px; bottom: 18px; width: var(--nl-w, min(940px, 62vw)); min-width: 340px; max-width: calc(100vw - 36px); display: flex; flex-direction: column; border-radius: 14px; background: var(--uka); color: white; box-shadow: 0 24px 70px rgba(60, 10, 6, 0.35); overflow: hidden; transition: width 0.35s ease; isolation: isolate; }
 .nl-page[data-kind='produkt'] { width: min(580px, 44vw); }
+/* håndtaket i høyre kant: dra for å gjøre prospektet bredere eller smalere (dobbeltklikk: standard) */
+.nl-page.resizing { transition: none; user-select: none; }
+.nl-resize { position: absolute; z-index: 3; top: 0; right: 0; bottom: 0; width: 16px; padding: 0; border: 0; background: none; cursor: ew-resize !important; touch-action: none; }
+.nl-resize::after { content: ''; position: absolute; top: 50%; right: 5px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: rgba(255, 255, 255, 0.3); transition: background 0.15s, height 0.15s, margin 0.15s; }
+.nl-resize:hover::after, .nl-page.resizing .nl-resize::after { height: 72px; margin-top: -36px; background: white; }
 /* buene og prikkene fra forsiden av produktoversikten */
 .nl-page::before { content: ''; position: absolute; z-index: -1; width: 760px; height: 760px; right: -430px; top: -120px; border: 1.5px solid rgba(255, 255, 255, 0.28); border-radius: 50%; pointer-events: none; transition: transform 0.6s ease, opacity 0.4s; }
 .nl-page::after { content: ''; position: absolute; z-index: -1; width: 22px; height: 22px; right: 46px; top: 96px; border-radius: 50%; background: var(--rose); opacity: 0.9; box-shadow: -265px 74px 0 -5px white; pointer-events: none; transition: opacity 0.4s; }
@@ -651,8 +632,9 @@ body.presenting .side, body.presenting .menu-pill, body.presenting .info { displ
 /* innholdet: runde bilder med nummermerker */
 .nl-toc { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 26px 22px; margin-top: 10px; }
 .nl-toc button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 0; border: 0; background: none; text-align: left; }
-.nl-circle { position: relative; display: block; width: 100%; max-width: 210px; aspect-ratio: 1; margin-bottom: 12px; }
-.nl-circle img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; transition: transform 0.3s ease; }
+.nl-circle { position: relative; display: block; width: 100%; max-width: 210px; aspect-ratio: 1; min-height: 0; margin-bottom: 12px; }
+/* bildet ligger absolutt, så et stående bilde (Dødens dal) ikke strekker sirkelen til en oval */
+.nl-circle img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; transition: transform 0.3s ease; }
 .nl-toc button:hover .nl-circle img { transform: scale(1.04); }
 .nl-badge { position: absolute; top: -2px; right: -4px; display: grid; place-items: center; width: 30%; aspect-ratio: 1; border-radius: 50%; background: white; box-shadow: 0 0 0 4px var(--uka); color: var(--uka); font-style: normal; font-family: var(--spaced); font-weight: 700; font-size: clamp(12px, 1.2vw, 16px); letter-spacing: 0.04em; }
 .nl-toc b { font-weight: 800; font-size: 19px; line-height: 1.2; }
@@ -714,7 +696,7 @@ body.presenting .side, body.presenting .menu-pill, body.presenting .info { displ
   .nl-stats span { margin: 0; }
 }
 @media (max-width: 700px) {
-  .nl-page, .nl-page[data-kind='produkt'] { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 64dvh; border-radius: 18px 18px 0 0; }
+  .nl-page, .nl-page[data-kind='produkt'] { top: auto; left: 0; right: 0; bottom: 0; width: auto; min-width: 0; max-width: none; height: 64dvh; border-radius: 18px 18px 0 0; }
   .nl-page[data-kind='produkt'] { height: 58dvh; }
   .nl-head { padding: 12px 14px 6px; }
   .nl-brand svg { width: 42px; }
@@ -728,15 +710,11 @@ body.presenting .side, body.presenting .menu-pill, body.presenting .info { displ
   .nl-ticket button { --cut: 92px; }
   .nl-ticket-img { width: 64px; height: 64px; }
   .nl-ticket-stub { display: none; }
+  .nl-resize { display: none; }
   .nl-photo { aspect-ratio: 16 / 9; }
   .nl-foot { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)) 16px; }
   .nl-tools { top: calc(10px + env(safe-area-inset-top)); right: 10px; }
   body.presenting .fb-btn { bottom: auto; top: calc(58px + env(safe-area-inset-top)); }
-}
-
-@media (max-width: 860px) {
-  .vk-cards { grid-template-columns: 1fr; }
-  .vk-card { padding: 18px; }
 }
 
 /* ---------- Opplev UKA (ui/visning.ts): menyen over Samfundet om kvelden, og tekstene i filmen ---------- */
@@ -896,3 +874,7 @@ body.opplev-on .side, body.opplev-on .menu-pill, body.opplev-on .info, body.oppl
 .fb-send { padding: 9px 20px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .fb-send:disabled { opacity: 0.5; cursor: default; }
 @media (max-width: 700px) { .fb-btn { width: 34px; height: 34px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); } }
+
+.hist-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hist-link { display: inline-block; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35); color: #fff; text-decoration: none; font-size: 14px; }
+.hist-link:hover { background: rgba(255, 255, 255, 0.12); }
