@@ -42,6 +42,10 @@ import type { NlView } from './ui/naringsliv';
 import { createHvaErUka } from './scene/hvaErUka';
 import type { HistStop } from './data/historie';
 import './style.css';
+import { inject } from '@vercel/analytics';
+
+// Initialize Vercel Web Analytics
+inject();
 
 // --- Grunnoppsett ---------------------------------------------------------
 const app = document.getElementById('app')!;
