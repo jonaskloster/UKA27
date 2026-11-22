@@ -44,7 +44,7 @@ export const NL_CHAPTERS: NlChapter[] = [
     id: 'dagens',
     nr: '01',
     title: 'Dagens Bedrift',
-    lead: 'En hel dag i søkelyset',
+    lead: 'Én dag med fullt fokus på dere',
     text: 'Mye mer enn en vanlig bedriftspresentasjon. Dere bestemmer innholdet, og UKA stiller med egne folk som planlegger og gjennomfører dagen sammen med dere.',
     color: 0xe8202f,
     photo: 'dagens-bedrift.jpg',
@@ -55,7 +55,7 @@ export const NL_CHAPTERS: NlChapter[] = [
     id: 'lokaler',
     nr: '02',
     title: 'Konseptlokaler',
-    lead: 'Gjør et lokale til deres',
+    lead: 'Et lokale i deres drakt',
     text: 'Barene, kafeen og klubben på Samfundet har flere tusen gjester hver dag under UKA, og lokalene bygges om før festivalen. Sammen med oss kan dere sette preg på hele rommet: veggene, baren og interiøret, med et tema vi utvikler sammen.',
     color: 0xe39b2d,
     photo: 'rundhallen-1.jpg',
@@ -65,7 +65,7 @@ export const NL_CHAPTERS: NlChapter[] = [
     id: 'vegger',
     nr: '03',
     title: 'Veggmalerier',
-    lead: 'Synlig der folk går',
+    lead: 'Sett deres preg på Samfundet',
     text: 'Sju vegger i trappene og rotundene, der gjestene går forbi hele kvelden gjennom alle de tre ukene. Maleriene lages for akkurat det stedet.',
     color: 0x3d9aa6,
     photo: 'veggmaleri-origo.jpg',
@@ -75,7 +75,7 @@ export const NL_CHAPTERS: NlChapter[] = [
     id: 'plakater',
     nr: '04',
     title: 'Plakater og annonser',
-    lead: 'Håndmalt og på trykk',
+    lead: 'Synlighet som blir lagt merke til',
     text: 'Håndmalte plakater under taket i Storsalen og langs Ryttergangen, og annonser i Teaterprogrammet som mange tar vare på i årevis.',
     color: 0xd2382c,
     photo: 'storsal-krans.jpg',
@@ -85,7 +85,7 @@ export const NL_CHAPTERS: NlChapter[] = [
     id: 'dal',
     nr: '05',
     title: 'Dødens dal',
-    lead: 'Festivalområdet',
+    lead: 'Bli synlig på festivalområdet',
     text: 'Festivalområdet med det store konsertteltet. Her kan dere bli synlige hele veien, fra inngangen og skråningen til baren midt i teltet og skiltet ved utgangen.',
     color: 0x5a35c9,
     photo: 'dal-telt.jpg',
@@ -238,7 +238,7 @@ export function createNaringsliv(opts: Opts) {
   }
   function innholdHtml() {
     return `
-      <h2 class="nl-h">Gjør deres merkevare til en del av UKA</h2>
+      <h2 class="nl-h">Sett deres preg på UKA</h2>
       <div class="nl-toc">
         ${NL_CHAPTERS.map(
           (c, ci) => `
