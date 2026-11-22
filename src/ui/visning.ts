@@ -26,6 +26,9 @@ const UKA_LOGO =
 interface Opts {
   /** Næringsliv: modellen for siden i prospektet. */
   onNlView(v: NlView): void;
+  /** Modellen vises om kvelden (dag/kveld-knappen i prospektet). */
+  isNight(): boolean;
+  setNight(n: boolean): void;
   /** Næringsliv: musa over et sted på en produktside. */
   onNlHover(d: SynDef | null): void;
   /** Lokalet finnes i modellen. */
@@ -147,6 +150,8 @@ export function createVisning(opts: Opts) {
     onHover: (d) => opts.onNlHover(d),
     hasVenue: (id) => opts.hasVenue(id),
     onExit: () => set(nlFrom),
+    isNight: () => opts.isNight(),
+    setNight: (n) => opts.setNight(n),
   });
 
   window.addEventListener(

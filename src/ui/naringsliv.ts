@@ -110,6 +110,10 @@ interface Opts {
   hasVenue(id: string): boolean;
   /** Prospektet lukkes (Avslutt eller Esc). */
   onExit(): void;
+  /** Modellen vises om kvelden. */
+  isNight(): boolean;
+  /** Bytter mellom dag og kveld i modellen. */
+  setNight(n: boolean): void;
 }
 
 type Page = { kind: 'cover' } | { kind: 'innhold' } | { kind: 'kapittel'; ci: number } | { kind: 'slutt' };
@@ -137,6 +141,7 @@ export function createNaringsliv(opts: Opts) {
       <button class="nl-resize" aria-label="Endre bredden på prospektet" title="Dra for å endre bredden (dobbeltklikk: standard, eller + og −)"></button>
     </section>
     <div class="nl-tools">
+      <button data-nl="look" title="Bytt mellom dag og kveld"></button>
       <button data-nl="fs" title="Fullskjerm (F)">⛶</button>
       <button data-nl="exit" title="Avslutt (Esc)">Avslutt</button>
     </div>`;
@@ -317,6 +322,7 @@ export function createNaringsliv(opts: Opts) {
 
   /** Tegner siden og (når `move`) sier fra til modellen. */
   function render(move = true) {
+    syncLook();
     const p = PAGES[pi];
     const prodItem = prod ? ALL.find((x) => x.syn.id === prod) : undefined;
     const ci = prodItem ? NL_CHAPTERS.indexOf(prodItem.chapter) : p.kind === 'kapittel' ? p.ci : -1;
@@ -397,6 +403,13 @@ export function createNaringsliv(opts: Opts) {
     else void document.documentElement.requestFullscreen?.().catch(() => {});
   };
 
+  /** Knappen viser det man bytter til. */
+  function syncLook() {
+    const b = root.querySelector<HTMLButtonElement>('[data-nl="look"]');
+    if (b) b.textContent = opts.isNight() ? '☀ Dag' : '☾ Kveld';
+  }
+  syncLook();
+
   function act(a: string) {
     if (a === 'next') step(1);
     else if (a === 'prev') step(-1);
@@ -404,6 +417,10 @@ export function createNaringsliv(opts: Opts) {
     else if (a === 'innhold') goPage(1);
     else if (a === 'back') goPage(pi);
     else if (a === 'fs') toggleFs();
+    else if (a === 'look') {
+      opts.setNight(!opts.isNight());
+      syncLook();
+    }
     else if (a === 'exit') opts.onExit();
   }
   root.querySelectorAll<HTMLButtonElement>('.nl-head [data-nl], .nl-foot [data-nl], .nl-tools [data-nl]').forEach((b) => (b.onclick = () => act(b.dataset.nl!)));

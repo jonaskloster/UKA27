@@ -2104,6 +2104,8 @@ function histScene(s: HistStop) {
 
 const visning = createVisning({
   onNlView: nlView,
+  isNight: () => night,
+  setNight: (n) => setLook(n),
   onNlHover: nlHover,
   hasVenue: (id) => venues.has(id),
   onPresentEnd() {
