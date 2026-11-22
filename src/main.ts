@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { inject } from '@vercel/analytics';
+inject();
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { building } from './data/building';
 import { buildBuilding, type FloorObject } from './scene/extrude';
