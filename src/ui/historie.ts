@@ -85,6 +85,16 @@ export function createHistorie(opts: {
         ${last ? `${sources()}<div class="hist-end"><button data-h="close" class="primary">Tilbake til Opplev UKA</button><button data-h="first">Start på nytt</button></div>` : ''}
       </div>`;
     let cur = 0;
+    // brede bilder (bredere enn 4:3) får en ramme i sin egen form, ikke svarte felt over og under
+    const photoImg = card.querySelector<HTMLImageElement>('.hist-photo img');
+    if (photoImg) {
+      const fit = () => {
+        const r = photoImg.naturalWidth / photoImg.naturalHeight;
+        photoImg.parentElement!.style.aspectRatio = r > 4 / 3 ? String(r) : '';
+      };
+      photoImg.addEventListener('load', fit);
+      if (photoImg.complete && photoImg.naturalWidth) fit();
+    }
     card.querySelector<HTMLButtonElement>('.hist-photo')?.addEventListener('click', () =>
       openLightbox(
         s.photos.map((p) => histPhoto(p)),

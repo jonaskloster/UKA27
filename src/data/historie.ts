@@ -323,7 +323,14 @@ export const HISTORIE: HistStop[] = [
     year: 'UKA-27',
     title: 'Neste kapittel',
     text: 'Høsten 2027 er det tid for UKA igjen. Over hundre år etter den første revyen lages alt fortsatt av studenter, som frivillige.',
-    photos: [],
+    photos: [
+      {
+        // Levert av UKA; fotografen er ikke kjent ennå
+        file: 'uka-27.jpg',
+        caption: 'UKEstyret for UKA-27',
+        credit: 'Kilde må føres opp (bildet er levert av UKA)',
+      },
+    ],
     scene: 'kveld',
     nybygg: true,
   },
