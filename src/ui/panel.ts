@@ -408,7 +408,6 @@ export function createUI(opts: UIOptions) {
         </g>
         <g clip-path="url(#uka-clip)"><rect class="uka-shine" x="-700" y="-40" width="520" height="641" fill="url(#uka-shine)" transform="skewX(-18)"/></g>
       </svg>
-      <p>UKA-27 · Trondheim</p>
     </div>
     ${lower('trafon', 'Trafon')}
     ${lower('samfundet', 'Samfundet')}
@@ -445,7 +444,7 @@ export function createUI(opts: UIOptions) {
   // credit for aftermovien: tittel og hvem som har laget den
   const credit = document.createElement('div');
   credit.className = 'movie-credit';
-  credit.innerHTML = '<b>ARIF × STIG BRENNER</b><span>UKA · Dødens Dal</span><small>Video av Blindt</small>';
+  credit.innerHTML = '<b>ARIF × STIG BRENNER</b><span>UKA-23 · Dødens Dal</span><small>Video av Blindt</small>';
   document.body.appendChild(credit);
   let creditOn = false;
   // nummeret og navnet på kameravinkelen i cinematic (så det er lett å si hvilke som skal bort)
