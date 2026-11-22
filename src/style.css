@@ -881,3 +881,8 @@ body.opplev-on .side, body.opplev-on .menu-pill, body.opplev-on .info, body.oppl
 
 /* delingslenke ?visning=naringsliv&kun=1: ingen Avslutt */
 .nl-kun [data-nl='exit'] { display: none; }
+
+/* Opplev UKA, Dødens dal: tilbake til konsertkameraet etter at man har tatt over (main.ts) */
+.cine-back { display: none; position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 30; padding: 11px 20px; border: 1px solid rgba(232, 32, 47, 0.7); border-radius: 999px; font: inherit; font-size: 14px; font-weight: 700; color: white; cursor: pointer; background: rgba(11, 7, 9, 0.75); backdrop-filter: blur(6px); box-shadow: 0 0 14px rgba(232, 32, 47, 0.35); }
+.cine-back:hover { background: rgba(232, 32, 47, 0.85); }
+body.opplev-on .cine-back.on { display: block; }

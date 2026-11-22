@@ -591,6 +591,19 @@ const salCine = createCinematic((x, y, z, out) => sal.group.localToWorld(out.set
 const cineFor = () => (salConcertOn ? { c: salCine, d: salKonsert.drive } : { c: dalCine, d: dal.concert.drive });
 let cine = dalCine;
 let cineOn = false;
+// Opplev UKA, Dødens dal: når man har tatt over kameraet, kan man gi det tilbake til konsertkameraet
+const cineBack = document.createElement('button');
+cineBack.className = 'cine-back';
+cineBack.innerHTML = '▶ Tilbake til showet';
+cineBack.title = 'Konsertkameraet klipper mellom vinkler i takt med musikken';
+cineBack.onclick = (e) => {
+  e.stopPropagation();
+  setCinematic(true);
+};
+document.body.appendChild(cineBack);
+function visCineBack() {
+  cineBack.classList.toggle('on', concertOn && !cineOn && !tourOn && place === 'dodensdal');
+}
 function setCinematic(on: boolean) {
   on = on && (concertOn || salConcertOn);
   if (cineOn && !on) cine.stop(camera);
@@ -603,6 +616,7 @@ function setCinematic(on: boolean) {
     cine.start(f.d?.beat ?? 0, camera);
   }
   ui.setCinematic(on);
+  visCineBack();
 }
 renderer.domElement.addEventListener('pointerdown', () => {
   if (tourOn) stopTour();
@@ -837,6 +851,7 @@ function stopTour() {
   tour.stop(camera);
   controls.enabled = !cineOn;
   ui.setTour(false);
+  visCineBack();
 }
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && tourOn) stopTour();
@@ -861,6 +876,7 @@ function setConcert(on: boolean, view = true) {
     if (view) concertView(1);
   } else applyLook();
   ui.setConcert(place === 'dodensdal', concertOn);
+  visCineBack();
 }
 
 /** Viser et lokale i røntgen (eller lukker det valgte med null). */
