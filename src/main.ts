@@ -1541,6 +1541,20 @@ function nlView(v: NlView) {
   }
   ui.showSyn(null); // kortet i dagens meny hører ikke hjemme her (prospektet viser teksten selv)
   requestAnimationFrame(resize); // siden kan ha endret bredde (et sted vises som et smalere kort)
+  nlShow();
+}
+/** Prospektet om kvelden i Dødens dal: lysshowet går i teltet for stemningens skyld (uten video og lyd). */
+let nlShowOn = false;
+function nlShow() {
+  const on = visning.current === 'naringsliv' && night && place === 'dodensdal' && mode === 'ute';
+  if (on && !concertOn) {
+    concertOn = nlShowOn = true;
+    dal.concert.setOn(true);
+    ui.setConcert(true, true);
+  } else if (!on && nlShowOn) {
+    nlShowOn = false;
+    if (concertOn && place === 'dodensdal') setConcert(false);
+  }
 }
 /** Musa over et sted i prospektet: lokalet pulserer i modellen. */
 function nlHover(d: SynDef | null) {
@@ -2105,7 +2119,10 @@ function histScene(s: HistStop) {
 const visning = createVisning({
   onNlView: nlView,
   isNight: () => night,
-  setNight: (n) => setLook(n),
+  setNight: (n) => {
+    setLook(n);
+    nlShow();
+  },
   onNlHover: nlHover,
   hasVenue: (id) => venues.has(id),
   onPresentEnd() {
@@ -2139,7 +2156,10 @@ const visning = createVisning({
     ui.collapse(false);
   },
 });
-visning.onChange(() => resize());
+visning.onChange(() => {
+  resize();
+  nlShow();
+});
 
 // --- Størrelse ------------------------------------------------------------
 function resize() {
