@@ -16,6 +16,26 @@ npm run dev
 - 3D-visning: <http://localhost:5173/>
 - Romplan-editor: <http://localhost:5173/editor.html> (krever tegningene i `tegninger/png/`)
 
+## Bidra
+
+Repoet er åpent, og alle kan foreslå endringer. Ingenting kommer inn i `main`
+uten at eieren ([@jonaskloster](https://github.com/jonaskloster)) har sett
+gjennom og godkjent det: `main` er beskyttet, så endringer må komme som en
+pull request.
+
+1. **Fork** repoet (knappen «Fork» øverst til høyre) og klon forken din.
+2. Lag en egen gren for endringen: `git checkout -b min-endring`
+3. Gjør endringen, sjekk at `npm run dev` fortsatt fungerer, og commit.
+4. Push grenen og åpne en **pull request** mot `main`. Beskriv hva du har
+   endret og hvorfor, gjerne med et skjermbilde.
+5. Eieren går gjennom pull requesten og godkjenner, ber om endringer eller
+   avslår. Kommer det nye commits etter en godkjenning, må den godkjennes på
+   nytt før den kan flettes inn.
+
+Plantegningene fra Sikringskomiteen er passordbeskyttet og ligger ikke i
+repoet (`tegninger/` er i `.gitignore`). Ikke legg dem, eller andre filer du
+ikke har lov til å dele, i en pull request.
+
 ## Visninger
 
 - **Bygget:** eksteriøret etter bilder av huset: rundbygget med inngangsparti, gittervinduer og flatt tak,
