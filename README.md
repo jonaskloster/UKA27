@@ -4,7 +4,7 @@ Interaktiv, stilisert 3D-modell av Studentersamfundet i Trondheim for salgsgrupp
 i UKA-27. Viser lokalene etasje for etasje og hvor bedrifter kan bli synlige.
 
 Romplanene tegnes inn i **romplan-editoren** (`/editor.html` i dev) oppå
-Sikringskomiteens plantegninger. Se [docs/romplaner.md](docs/romplaner.md).
+plantegninger. Se [docs/romplaner.md](docs/romplaner.md).
 
 ## Kom i gang
 
